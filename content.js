@@ -22,7 +22,7 @@
   const DEFAULTS = {
     pauseMin: 3, pauseMax: 8, limit: 0,
     ignoreIds: '', likeMode: 'off', likeCount: 0,
-    autoRestart: false, restartMinutes: 30, side: 'right'
+    autoRestart: false, restartMinutes: 30, side: 'right', deleteYear: 0
   };
 
   let settings = { ...DEFAULTS };
@@ -98,6 +98,13 @@
     row1.append(pauseMin, ' đến ', pauseMax, ' giây sau mỗi bài');
     panel.appendChild(row1);
 
+    const rowYear = el('label', labelCss);
+    rowYear.append('Chỉ xóa bài từ năm ');
+    const deleteYear = numberInput(settings.deleteYear, 0);
+    deleteYear.style.width = '76px';
+    rowYear.append(deleteYear, ' trở về trước (0 = xóa mọi năm)');
+    panel.appendChild(rowYear);
+
     const row2 = el('label', labelCss);
     row2.append('Giới hạn mỗi lần chạy ');
     const limit = numberInput(settings.limit, 0);
@@ -159,7 +166,7 @@
       'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài bị bỏ qua theo điều kiện ở trên sẽ không bị xóa.');
     panel.appendChild(statusEl);
 
-    panel._fields = { pauseMin, pauseMax, limit, ignoreIds, likeMode, likeCount, autoRestart, restartMinutes };
+    panel._fields = { pauseMin, pauseMax, limit, ignoreIds, likeMode, likeCount, autoRestart, restartMinutes, deleteYear };
     document.body.appendChild(panel);
   }
 
@@ -174,6 +181,7 @@
     settings.likeCount = Math.max(0, parseInt(f.likeCount.value, 10) || 0);
     settings.autoRestart = !!f.autoRestart.checked;
     settings.restartMinutes = Math.max(1, parseFloat(f.restartMinutes.value) || 30);
+    settings.deleteYear = Math.max(0, parseInt(f.deleteYear.value, 10) || 0);
     saveSettings();
   }
 
@@ -219,7 +227,7 @@
     let best = null, bestScore = -1;
     for (const b of buttons) {
       const label = norm(b.getAttribute('aria-label'));
-      if (!label) continue;
+      if (!label || label.includes('bình luận') || label.includes('comment')) continue;
       let score = -1;
       MENU_HINTS.forEach((hint, i) => { if (label.includes(hint)) score = Math.max(score, 100 - i); });
       if (b.getAttribute('aria-haspopup') === 'menu') score += 5;
@@ -228,9 +236,68 @@
     return bestScore >= 0 ? best : null;
   }
 
+  function yearFromText(text) {
+    const t = norm(text);
+    if (!t) return null;
+    const now = new Date();
+    let m = t.match(/\b(19|20)\d{2}\b/);
+    if (m) return parseInt(m[0], 10);
+    if (/(vừa xong|just now|hôm nay|today|hôm qua|yesterday)/.test(t)) return now.getFullYear();
+    m = t.match(/(\d+)\s*(giây|phút|giờ|ngày|tuần|tháng|năm|seconds?|minutes?|hours?|days?|weeks?|months?|years?|h|m|s|d|w|y)\b/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      const unit = m[2];
+      const d = new Date(now);
+      if (['năm', 'year', 'years', 'y'].includes(unit)) d.setFullYear(d.getFullYear() - n);
+      else if (['tháng', 'month', 'months'].includes(unit)) d.setMonth(d.getMonth() - n);
+      else if (['tuần', 'week', 'weeks', 'w'].includes(unit)) d.setDate(d.getDate() - n * 7);
+      else if (['ngày', 'day', 'days', 'd'].includes(unit)) d.setDate(d.getDate() - n);
+      return d.getFullYear();
+    }
+    // "12 tháng 3" / "March 12" without a year means the current year on Facebook.
+    if (/\d{1,2}\s*tháng\s*\d{1,2}/.test(t) ||
+        /(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}/.test(t)) {
+      return now.getFullYear();
+    }
+    return null;
+  }
+
+  function postYear(article) {
+    const time = article.querySelector('time[datetime]');
+    if (time) {
+      const y = parseInt((time.getAttribute('datetime') || '').slice(0, 4), 10);
+      if (y > 1900) return y;
+    }
+    const abbr = article.querySelector('abbr[data-utime]');
+    if (abbr) {
+      const ts = parseInt(abbr.getAttribute('data-utime'), 10);
+      if (ts > 0) return new Date(ts * 1000).getFullYear();
+    }
+    const links = [...article.querySelectorAll('a[href]')].filter((a) => {
+      const href = a.getAttribute('href') || '';
+      return /\/posts\/|story_fbid=|\/permalink\/|multi_permalinks=/.test(href);
+    });
+    for (const a of links) {
+      const y = yearFromText(a.getAttribute('title')) ||
+                yearFromText(a.getAttribute('aria-label')) ||
+                yearFromText(a.innerText);
+      if (y) return y;
+      const titled = a.querySelector('[title]');
+      if (titled) {
+        const y2 = yearFromText(titled.getAttribute('title'));
+        if (y2) return y2;
+      }
+    }
+    return null;
+  }
+
   function shouldSkip(article, ignoreSet) {
     if (ignoreSet.size) {
       for (const id of postIds(article)) if (ignoreSet.has(id)) return true;
+    }
+    if (settings.deleteYear > 0) {
+      const y = postYear(article);
+      if (y == null || y > settings.deleteYear) return true;
     }
     if (settings.likeMode !== 'off') {
       const likes = likeCountOf(article);
@@ -327,7 +394,8 @@
         return;
       }
       const articles = [...document.querySelectorAll('div[role="article"]')]
-        .filter((a) => visible(a) && !a.dataset.xbnDone);
+        .filter((a) => visible(a) && !a.dataset.xbnDone &&
+          !(a.parentElement && a.parentElement.closest('div[role="article"]')));
       const next = articles.find((a) => menuButtonOf(a));
 
       if (!next) {
