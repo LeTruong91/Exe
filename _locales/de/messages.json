@@ -1,0 +1,86 @@
+{
+  "you_stop": {
+    "message":"You stopped the script!"
+  },
+  "redirect": {
+    "message":"Redirecting to the Posts tab, run script one more time."
+  },
+  "total_inv_sent": {
+    "message":"Total invites sent:"
+  },
+  "posts_checked": {
+    "message":"Posts checked:"
+  },
+  "publ_tab": {
+    "message":"Publishing Tools tab:"
+  },
+  "some_error1": {
+    "message":"ERROR? Sometimes page doesn’t have focus and buttons are not clicked (reload it: F5 and run again). Still error? Write me."
+  },
+  "do_not_use_anymore": {
+    "message":"Try in 5-6 hours, fb limit may be reset, or come back tomorrow."
+  },
+  "inviting_everyone": {
+    "message":"<span style='color:red;font-weight:bold;'>Check also script:</span> <span style='color:blue'>like & invite from comments</span>: <a target=\"_blank\" href=\"https://bit.ly/37c8Zqr\">https://bit.ly/37c8Zqr</a>"
+  },
+  "total_invited": {
+    "message":"Total invited:"
+  },
+  "switch_tab_info": {
+    "message":"<span style='color:red'>Do not change tab, do not minimize.</span> At least 5% of this window must be visible on the screen otherwise browser may stop the extension for safety reasons."
+  },
+  "done": {
+    "message":"Done!"
+  },
+  "start_inv": {
+    "message":"Click to start extension"
+  },
+  "paused": {
+    "message":". Paused (every 40 invites). Will be resumed in 30 seconds."
+  },
+  "review": {
+    "message":"Found it useful? Please, review it... And also try extension to scan COMMENTS TOO :)"
+  },
+  "error1": {
+    "message":"ERROR! No posts found! Run the script on Publishing Tools or Posts or Photos tab of your page. If something is wrong - contact me by info@invitelikecomment.com with some info and I'll try to help you ;)"
+  },
+  "facebook_limit_block": {
+    "message":"Error: Facebook popup message shown, read it. If you see an error 'going too fast': <b>click on 'let us know' and (important!) report this to Facebook</b>, set timeout 8-10 sec for invites (or 10-15 for comments) and <b>do not use Facebook at the same time</b>. Try again in 24h. This happens rarely even if you invite manually."
+  },
+  "after_text1": {
+    "message":"<span style=\"color:green;font-weight:bold;\">Was it useful?</span> if you like my extension, please, <span style=\"color:green;font-weight:bold;\"><b>give it 5 stars and write a nice REVIEW.</b></span> This support me and I’ll work more on new features ;)"
+  },
+  "after_done": {
+    "message":"Done"
+  },
+  "after_share": {
+    "message":"Share"
+  },
+  "after_rate": {
+    "message":"Review"
+  },
+  "after_scan_posts": {
+    "message":"Scan all posts too"
+  },
+  "after_scan_comments": {
+    "message":"Check all our scripts (website)"
+  },
+  "after_close": {
+    "message":"Close"
+  },
+  "after_ads_comments": {
+    "message":"Also check extension that <span style=\"color:green;font-weight:bold;\">likes & invites & replies to all comments</span> (with filters, random phrases, anti-spam feature)."
+  },
+  "birthsday_11": {
+	"message":"<span style=\"color:blue;font-weight:bold;\">Tomorrow will be my birthday! :)</span>"
+  },
+  "birthsday_12": {
+	"message":"<span style=\"color:green;font-weight:bold;\">Today it’s my birthday! :)</span>"
+  },
+  "birthsday_13": {
+	"message":"<span style=\"color:#ff00f5;font-weight:bold;\">Yesterday was my birthday :)</span>"
+  },
+  "birthsday_add": {
+	"message":"Do you like my work? <span style=\"color:green;font-weight:bold;\">You can suggest what do you want to see in future updates and donate something</span>, if it really helped you :) Support the development if you can (:"
+  }
+}
