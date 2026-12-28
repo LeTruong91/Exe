@@ -1,0 +1,26 @@
+{
+  "start_inv": {
+    "message": "Xóa bài viết nhóm Facebook"
+  },
+  "you_stop": {
+    "message": "Anh đã dừng script!"
+  },
+  "done": {
+    "message": "Xong!"
+  },
+  "switch_tab_info": {
+    "message": "<span style='color:red'>Đừng chuyển tab, đừng thu nhỏ cửa sổ.</span> Ít nhất 5% cửa sổ này phải hiện trên màn hình, nếu không trình duyệt có thể dừng extension."
+  },
+  "after_done": {
+    "message": "Xong"
+  },
+  "after_close": {
+    "message": "Đóng"
+  },
+  "facebook_limit_block": {
+    "message": "Lỗi: Facebook hiện popup giới hạn, hãy đọc nội dung popup. Nếu báo 'going too fast' / thao tác quá nhanh thì <b>bấm 'let us know' và báo cáo với Facebook</b>, rồi thử lại sau 24 giờ."
+  },
+  "do_not_use_anymore": {
+    "message": "Thử lại sau 5-6 giờ, giới hạn Facebook có thể đã reset, hoặc quay lại vào ngày mai."
+  }
+}

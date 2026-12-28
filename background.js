@@ -1,6 +1,6 @@
 var api = "undefined" != typeof chrome ? chrome : browser;
 function showAlert() {
-    alert("Extension works only on facebook.com website!");
+    alert("Extension chỉ chạy trên facebook.com!");
 }
 api.action.onClicked.addListener(function (e) {
     void 0 !== e.url && -1 != e.url.indexOf("facebook.com")
@@ -11,7 +11,7 @@ api.action.onClicked.addListener(function (e) {
               },
               args: [!0],
           }),
-          api.scripting.executeScript({ target: { tabId: e.id }, files: ["jquery-3.5.1.min.js", "sendkeys-library.js", "contentscript.js"] }))
+          api.scripting.executeScript({ target: { tabId: e.id }, files: ["jquery-3.5.1.min.js", "contentscript.js"] }))
         : api.scripting.executeScript({ target: { tabId: e.id }, function: showAlert });
 });
 var _removeMemberWaitTimeout,
@@ -89,26 +89,7 @@ api.runtime.onMessage.addListener(function (e, t, o) {
                 function () {
                     api.tabs.reload(_tabID, { bypassCache: !0 });
                 }
-            )),
-        e.type &&
-            "removeMembers" == e.type &&
-            (o({ return: !0 }),
-            (_removeMemberWaitRestart = !1),
-            setTimeout(function () {
-                api.tabs.sendMessage(e.tabID, { type: "continueUnblockMembers", counter1: e.counter1, TotalClicksForAllTime: e.TotalClicksForAllTime, timeWait: e.timeout }),
-                    (_removeMemberWaitTimeout = setTimeout(function () {
-                        _removeMemberWaitRestart ||
-                            (api.scripting.executeScript({
-                                target: { tabId: e.tabID },
-                                func: (e, t, o) => {
-                                    (window.forceMemberRemove = e), (window._counter1 = t), (window._TotalClicksForAllTime = o);
-                                },
-                                args: [!0, e.counter1, e.TotalClicksForAllTime],
-                            }),
-                            api.scripting.executeScript({ target: { tabId: e.tabID }, files: ["jquery-3.5.1.min.js", "contentscript.js"] }));
-                    }, 3e3));
-            }, 2e3)),
-        e.type && e.type.indexOf("removeMembersRestartedOK") > -1 && ((_removeMemberWaitRestart = !0), clearTimeout(_removeMemberWaitTimeout), o({ return: !0 }));
+            ));
 }),
     api.tabs.onUpdated.addListener(function (e, t, o) {
         api.storage.local.get({ _tabID: 0, _run: 0, _counter1: 0, _counter2: 0, _counter3: 0, _counter4: 0, _counter5: 0, _counter6: 0, _localBoolean1: !1, _localBoolean2: !1, _timeRequest: 0 }, function (n) {
@@ -147,7 +128,7 @@ api.runtime.onMessage.addListener(function (e, t, o) {
                             },
                             args: [!0, _tabID, _run, _counter1, _counter2, _counter3, _counter4, _counter5, _counter6, _localBoolean1, _localBoolean2],
                         }),
-                        api.scripting.executeScript({ target: { tabId: o.id }, files: ["jquery-3.5.1.min.js", "sendkeys-library.js", "contentscript.js"] }),
+                        api.scripting.executeScript({ target: { tabId: o.id }, files: ["jquery-3.5.1.min.js", "contentscript.js"] }),
                         cleanForceVars()),
                     setTimeout(function () {
                         cleanForceVars();
@@ -235,10 +216,9 @@ api.runtime.onInstalled.addListener(function (e) {
     } catch (e) {}
     "install" === e.reason &&
         api.storage.sync.set({ installID: installID }, function () {
-            (_timeout1 = setTimeout(function () {
+            _timeout1 = setTimeout(function () {
                 checkTrial();
-            }, 1e4)),
-                api.tabs.create({ url: "https://www.invitelikecomment.com/en/new-install?version=" + s + "&s=" + scriptName + "&g=" + installID });
+            }, 1e4);
         });
 }),
     api.alarms.onAlarm.addListener(function (e) {
