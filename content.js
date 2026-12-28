@@ -21,7 +21,6 @@
 
   const DEFAULTS = {
     pauseMin: 3, pauseMax: 8, limit: 0,
-    ignoreIds: '', likeMode: 'off', likeCount: 0,
     autoRestart: false, restartMinutes: 30, side: 'right', deleteYear: 0
   };
 
@@ -111,25 +110,6 @@
     row2.append(limit, ' bài (0 = không giới hạn)');
     panel.appendChild(row2);
 
-    panel.appendChild(el('div', 'font-size:13px;color:#1c1e21;margin:10px 0 4px',
-      'Bỏ qua bài của ID người dùng / ID bài viết (mỗi ID một dòng):'));
-    const ignoreIds = el('textarea',
-      'width:100%;height:56px;padding:6px 8px;border:1px solid #ccd0d5;border-radius:6px;' +
-      'font-size:13px;color:#1c1e21;background:#fff;box-sizing:border-box;resize:vertical');
-    ignoreIds.value = settings.ignoreIds;
-    panel.appendChild(ignoreIds);
-
-    const row3 = el('label', labelCss);
-    row3.append('Bỏ qua bài có lượt thích ');
-    const likeMode = el('select', inputCss + ';width:auto');
-    [['off', 'không dùng'], ['more', 'nhiều hơn'], ['less', 'ít hơn']].forEach(([v, t]) => {
-      const o = el('option', '', t); o.value = v; likeMode.appendChild(o);
-    });
-    likeMode.value = settings.likeMode;
-    const likeCount = numberInput(settings.likeCount, 0);
-    row3.append(likeMode, likeCount);
-    panel.appendChild(row3);
-
     const row4 = el('label', labelCss);
     const autoRestart = el('input', 'width:16px;height:16px');
     autoRestart.type = 'checkbox'; autoRestart.checked = !!settings.autoRestart;
@@ -166,7 +146,7 @@
       'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài bị bỏ qua theo điều kiện ở trên sẽ không bị xóa.');
     panel.appendChild(statusEl);
 
-    panel._fields = { pauseMin, pauseMax, limit, ignoreIds, likeMode, likeCount, autoRestart, restartMinutes, deleteYear };
+    panel._fields = { pauseMin, pauseMax, limit, autoRestart, restartMinutes, deleteYear };
     document.body.appendChild(panel);
   }
 
@@ -176,9 +156,6 @@
     settings.pauseMin = Math.max(0, parseFloat(f.pauseMin.value) || 0);
     settings.pauseMax = Math.max(settings.pauseMin, parseFloat(f.pauseMax.value) || settings.pauseMin);
     settings.limit = Math.max(0, parseInt(f.limit.value, 10) || 0);
-    settings.ignoreIds = f.ignoreIds.value || '';
-    settings.likeMode = f.likeMode.value;
-    settings.likeCount = Math.max(0, parseInt(f.likeCount.value, 10) || 0);
     settings.autoRestart = !!f.autoRestart.checked;
     settings.restartMinutes = Math.max(1, parseFloat(f.restartMinutes.value) || 30);
     settings.deleteYear = Math.max(0, parseInt(f.deleteYear.value, 10) || 0);
@@ -194,31 +171,6 @@
   function visible(node) {
     const r = node.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
-  }
-
-  function postIds(article) {
-    const ids = new Set();
-    article.querySelectorAll('a[href]').forEach((a) => {
-      const href = a.getAttribute('href') || '';
-      let m = href.match(/\/posts\/(\d+)/) || href.match(/story_fbid=(\d+)/) ||
-              href.match(/\/user\/(\d+)/) || href.match(/profile\.php\?id=(\d+)/) ||
-              href.match(/\/groups\/\d+\/user\/(\d+)/);
-      if (m) ids.add(m[1]);
-    });
-    return ids;
-  }
-
-  function likeCountOf(article) {
-    const text = norm(article.innerText);
-    let m = text.match(/([\d.,]+)\s*(k|nghìn|tr|triệu)?\s*(lượt thích|reactions?|likes?)/);
-    if (!m) m = text.match(/(lượt thích|reactions?)\s*[:·]?\s*([\d.,]+)/);
-    if (!m) return null;
-    let n = parseFloat(String(m[1]).replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'));
-    if (isNaN(n)) return null;
-    const unit = m[2] || '';
-    if (unit === 'k' || unit === 'nghìn') n *= 1000;
-    if (unit === 'tr' || unit === 'triệu') n *= 1000000;
-    return Math.round(n);
   }
 
   function menuButtonOf(article) {
@@ -291,20 +243,10 @@
     return null;
   }
 
-  function shouldSkip(article, ignoreSet) {
-    if (ignoreSet.size) {
-      for (const id of postIds(article)) if (ignoreSet.has(id)) return true;
-    }
+  function shouldSkip(article) {
     if (settings.deleteYear > 0) {
       const y = postYear(article);
       if (y == null || y > settings.deleteYear) return true;
-    }
-    if (settings.likeMode !== 'off') {
-      const likes = likeCountOf(article);
-      if (likes != null) {
-        if (settings.likeMode === 'more' && likes > settings.likeCount) return true;
-        if (settings.likeMode === 'less' && likes < settings.likeCount) return true;
-      }
     }
     return false;
   }
@@ -382,9 +324,6 @@
       clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => location.reload(), settings.restartMinutes * 60000);
     }
-    const ignoreSet = new Set(
-      settings.ignoreIds.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
-    );
     let emptyRounds = 0;
     let failStreak = 0;
 
@@ -411,7 +350,7 @@
       }
       emptyRounds = 0;
 
-      if (shouldSkip(next, ignoreSet)) {
+      if (shouldSkip(next)) {
         next.dataset.xbnDone = 'skip';
         skipped++;
         setStatus('Bỏ qua 1 bài theo điều kiện. Đã xóa ' + deleted + ', bỏ qua ' + skipped + '.');
