@@ -66,7 +66,6 @@
     return n;
   }
   const inputCss = 'width:64px;padding:5px 7px;border:1px solid #ccd0d5;border-radius:6px;font-size:13px;color:#1c1e21;background:#fff;box-sizing:border-box';
-  const labelCss = 'display:flex;align-items:center;gap:6px;font-size:13px;color:#1c1e21;margin:8px 0;flex-wrap:wrap';
 
   function numberInput(value, min) {
     const i = el('input', inputCss);
@@ -78,55 +77,66 @@
     if (panel) { panel.remove(); panel = null; return; }
     panel = el('div',
       'position:fixed;top:70px;' + (settings.side === 'left' ? 'left:16px' : 'right:16px') +
-      ';z-index:2147483647;width:300px;background:#fff;border:1px solid #ccd0d5;border-radius:12px;' +
-      'box-shadow:0 8px 28px rgba(0,0,0,.25);padding:14px 16px;font-family:Segoe UI,Arial,sans-serif');
+      ';z-index:2147483647;width:320px;background:#fff;border:1px solid #e4e6eb;border-radius:14px;' +
+      'box-shadow:0 10px 32px rgba(0,0,0,.22);padding:16px;font-family:Segoe UI,Arial,sans-serif;box-sizing:border-box');
     panel.id = 'xbn-panel';
 
-    const head = el('div', 'display:flex;align-items:center;justify-content:space-between');
-    head.appendChild(el('div', 'font-size:15px;font-weight:700;color:#1c1e21', 'Xóa bài viết nhóm'));
-    const closeBtn = el('button', 'border:none;background:none;font-size:17px;cursor:pointer;color:#606770;padding:2px 6px', '✕');
+    const rowCss = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #f0f2f5';
+    const nameCss = 'font-size:13.5px;color:#1c1e21;line-height:1.35';
+    const noteCss = 'display:block;font-size:11.5px;color:#8a8d91;margin-top:1px';
+    const numCss = inputCss + ';width:70px;text-align:center;padding:6px 4px';
+
+    function row(nameHtml, control) {
+      const r = el('div', rowCss);
+      const name = el('div', nameCss);
+      name.innerHTML = nameHtml;
+      r.append(name, control);
+      panel.appendChild(r);
+      return r;
+    }
+    function num(value, min) {
+      const i = numberInput(value, min);
+      i.style.cssText = numCss;
+      return i;
+    }
+
+    const head = el('div', 'display:flex;align-items:center;justify-content:space-between;margin-bottom:4px');
+    head.appendChild(el('div', 'font-size:16px;font-weight:700;color:#1c1e21', 'Xóa bài viết nhóm'));
+    const closeBtn = el('button', 'border:none;background:#f0f2f5;width:28px;height:28px;border-radius:50%;font-size:14px;cursor:pointer;color:#606770;line-height:1', '✕');
     closeBtn.title = 'Đóng';
     closeBtn.onclick = () => { panel.remove(); panel = null; };
     head.appendChild(closeBtn);
     panel.appendChild(head);
 
-    const row1 = el('label', labelCss);
-    row1.append('Nghỉ ngẫu nhiên từ ');
-    const pauseMin = numberInput(settings.pauseMin, 0);
-    const pauseMax = numberInput(settings.pauseMax, 0);
-    row1.append(pauseMin, ' đến ', pauseMax, ' giây sau mỗi bài');
-    panel.appendChild(row1);
+    const pauseMin = num(settings.pauseMin, 0);
+    const pauseMax = num(settings.pauseMax, 0);
+    const pauseBox = el('div', 'display:flex;align-items:center;gap:6px;flex:none');
+    pauseBox.append(pauseMin, el('span', 'color:#8a8d91', '–'), pauseMax);
+    row('Nghỉ ngẫu nhiên<span style="' + noteCss + '">giây sau mỗi bài</span>', pauseBox);
 
-    const rowYear = el('label', labelCss);
-    rowYear.append('Chỉ xóa bài từ năm ');
-    const deleteYear = numberInput(settings.deleteYear, 0);
-    deleteYear.style.width = '76px';
-    rowYear.append(deleteYear, ' trở về trước (0 = xóa mọi năm)');
-    panel.appendChild(rowYear);
+    const deleteYear = num(settings.deleteYear, 0);
+    row('Chỉ xóa bài từ năm<span style="' + noteCss + '">trở về trước · 0 = mọi năm</span>', deleteYear);
 
-    const row2 = el('label', labelCss);
-    row2.append('Giới hạn mỗi lần chạy ');
-    const limit = numberInput(settings.limit, 0);
-    row2.append(limit, ' bài (0 = không giới hạn)');
-    panel.appendChild(row2);
+    const limit = num(settings.limit, 0);
+    row('Giới hạn mỗi lần chạy<span style="' + noteCss + '">số bài · 0 = không giới hạn</span>', limit);
 
-    const row4 = el('label', labelCss);
-    const autoRestart = el('input', 'width:16px;height:16px');
+    const autoRestart = el('input', 'width:17px;height:17px;cursor:pointer;accent-color:#1877f2;flex:none');
     autoRestart.type = 'checkbox'; autoRestart.checked = !!settings.autoRestart;
-    const restartMinutes = numberInput(settings.restartMinutes, 1);
-    row4.append(autoRestart, 'Tự tải lại trang sau ', restartMinutes, ' phút và chạy tiếp');
-    panel.appendChild(row4);
+    const restartMinutes = num(settings.restartMinutes, 1);
+    const restartBox = el('div', 'display:flex;align-items:center;gap:8px;flex:none');
+    restartBox.append(autoRestart, restartMinutes);
+    row('Tự tải lại trang<span style="' + noteCss + '">sau số phút này và chạy tiếp</span>', restartBox);
 
-    const row5 = el('div', 'display:flex;gap:8px;margin:8px 0');
+    const row5 = el('div', 'display:flex;gap:8px;margin:12px 0 0');
     const sideBtn = el('button',
-      'flex:1;padding:7px;border:1px solid #ccd0d5;border-radius:8px;background:#f0f2f5;cursor:pointer;font-size:13px;color:#1c1e21',
-      settings.side === 'left' ? 'Chuyển panel sang phải' : 'Chuyển panel sang trái');
+      'flex:1;padding:8px 4px;border:1px solid #e4e6eb;border-radius:8px;background:#f0f2f5;cursor:pointer;font-size:13px;color:#1c1e21',
+      settings.side === 'left' ? 'Chuyển sang phải' : 'Chuyển sang trái');
     sideBtn.onclick = () => {
       readPanel(); settings.side = settings.side === 'left' ? 'right' : 'left';
       saveSettings(); panel.remove(); panel = null; buildPanel();
     };
     const resetBtn = el('button',
-      'flex:1;padding:7px;border:1px solid #ccd0d5;border-radius:8px;background:#f0f2f5;cursor:pointer;font-size:13px;color:#1c1e21',
+      'flex:1;padding:8px 4px;border:1px solid #e4e6eb;border-radius:8px;background:#f0f2f5;cursor:pointer;font-size:13px;color:#1c1e21',
       'Đặt lại mặc định');
     resetBtn.onclick = () => {
       settings = { ...DEFAULTS, side: settings.side };
@@ -136,14 +146,14 @@
     panel.appendChild(row5);
 
     startBtn = el('button',
-      'width:100%;padding:11px;border:none;border-radius:8px;background:#d92d20;color:#fff;' +
-      'font-size:15px;font-weight:700;cursor:pointer;margin-top:6px',
+      'width:100%;padding:12px;border:none;border-radius:9px;background:#d92d20;color:#fff;' +
+      'font-size:15px;font-weight:700;cursor:pointer;margin-top:10px;letter-spacing:.3px',
       running ? 'DỪNG LẠI' : 'XÓA BÀI VIẾT NHÓM');
     startBtn.onclick = () => { if (running) stopRun('Anh đã bấm dừng.'); else startRun(); };
     panel.appendChild(startBtn);
 
-    statusEl = el('div', 'font-size:13px;color:#606770;margin-top:10px;line-height:1.45',
-      'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài bị bỏ qua theo điều kiện ở trên sẽ không bị xóa.');
+    statusEl = el('div', 'font-size:12.5px;color:#606770;margin-top:10px;line-height:1.45',
+      'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài không đúng điều kiện năm sẽ được bỏ qua.');
     panel.appendChild(statusEl);
 
     panel._fields = { pauseMin, pauseMax, limit, autoRestart, restartMinutes, deleteYear };
