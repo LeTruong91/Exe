@@ -7,6 +7,7 @@
 
   const DELETE_LABELS = [
     'xóa bài viết', 'xoá bài viết', 'gỡ bài viết', 'xóa bài', 'xoá bài',
+    'xóa bài viết và cấm tác giả', 'gỡ bài viết và cấm tác giả', 'xóa vĩnh viễn',
     'chuyển vào thùng rác', 'delete post', 'remove post', 'move to trash',
     'delete', 'remove'
   ];
@@ -195,7 +196,14 @@
       if (b.getAttribute('aria-haspopup') === 'menu') score += 5;
       if (score > bestScore) { bestScore = score; best = b; }
     }
-    return bestScore >= 0 ? best : null;
+    if (bestScore >= 0) return best;
+    const top = article.getBoundingClientRect().top;
+    const fallback = buttons.filter((b) =>
+      b.getAttribute('aria-haspopup') === 'menu' &&
+      !norm(b.getAttribute('aria-label')).includes('bình luận') &&
+      !norm(b.getAttribute('aria-label')).includes('comment') &&
+      b.getBoundingClientRect().top - top < 160);
+    return fallback[0] || null;
   }
 
   function yearFromText(text) {
@@ -250,7 +258,21 @@
         if (y2) return y2;
       }
     }
+    const titled = [...article.querySelectorAll('[title]')].slice(0, 12);
+    for (const t of titled) {
+      const y = yearFromText(t.getAttribute('title'));
+      if (y) return y;
+    }
     return null;
+  }
+
+  function skipReason(article) {
+    if (settings.deleteYear > 0) {
+      const y = postYear(article);
+      if (y == null) return 'không đọc được năm của bài';
+      if (y > settings.deleteYear) return 'bài năm ' + y + ', mới hơn năm ' + settings.deleteYear;
+    }
+    return '';
   }
 
   function shouldSkip(article) {
@@ -363,7 +385,7 @@
       if (shouldSkip(next)) {
         next.dataset.xbnDone = 'skip';
         skipped++;
-        setStatus('Bỏ qua 1 bài theo điều kiện. Đã xóa ' + deleted + ', bỏ qua ' + skipped + '.');
+        setStatus('Bỏ qua 1 bài (' + (skipReason(next) || 'theo điều kiện') + '). Đã xóa ' + deleted + ', bỏ qua ' + skipped + '.');
         continue;
       }
 
@@ -378,7 +400,7 @@
         next.dataset.xbnDone = 'fail';
         skipped++;
         failStreak++;
-        setStatus('Bài này không thấy nút xóa (' + result + '), bỏ qua. Đã xóa ' + deleted + ' bài.');
+        setStatus('Bài này không thấy nút xóa trong menu, bỏ qua. Đã xóa ' + deleted + ' bài, bỏ qua ' + skipped + ' bài.');
         if (failStreak >= 8) {
           stopRun('Nhiều bài liên tiếp không thấy nút xóa — có thể Facebook đã đổi giao diện hoặc anh không có quyền xóa trong nhóm này. Đã xóa ' + deleted + ' bài.');
           return;
