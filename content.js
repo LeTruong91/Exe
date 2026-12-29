@@ -7,7 +7,7 @@
 
   const DELETE_LABELS = [
     'xóa bài viết', 'xoá bài viết', 'gỡ bài viết', 'xóa bài', 'xoá bài',
-    'xóa bài viết và cấm tác giả', 'gỡ bài viết và cấm tác giả', 'xóa vĩnh viễn',
+    'xóa vĩnh viễn',
     'chuyển vào thùng rác', 'delete post', 'remove post', 'move to trash',
     'delete', 'remove'
   ];
@@ -51,9 +51,14 @@
   }
   function setResume(on) {
     try {
-      if (on) chrome.storage.local.set({ xbnResume: { at: Date.now(), href: location.href } });
+      if (on) chrome.storage.local.set({ xbnResume: { at: Date.now(), group: groupIdOf(location.pathname) } });
       else chrome.storage.local.remove('xbnResume');
     } catch (e) {}
+  }
+
+  function groupIdOf(path) {
+    const m = (path || '').match(/\/groups\/([^/?#]+)/);
+    return m ? m[1] : '';
   }
 
   // ---------- Panel ----------
@@ -106,7 +111,10 @@
     head.appendChild(el('div', 'font-size:16px;font-weight:700;color:#1c1e21', 'Xóa bài viết nhóm'));
     const closeBtn = el('button', 'border:none;background:#f0f2f5;width:28px;height:28px;border-radius:50%;font-size:14px;cursor:pointer;color:#606770;line-height:1', '✕');
     closeBtn.title = 'Đóng';
-    closeBtn.onclick = () => { panel.remove(); panel = null; };
+    closeBtn.onclick = () => {
+      if (running) stopRun('');
+      panel.remove(); panel = null;
+    };
     head.appendChild(closeBtn);
     panel.appendChild(head);
 
@@ -228,6 +236,10 @@
     let m = t.match(/\b(19|20)\d{2}\b/);
     if (m) return parseInt(m[0], 10);
     if (/(vừa xong|just now|hôm nay|today|hôm qua|yesterday)/.test(t)) return now.getFullYear();
+    if (/\d{1,2}\s*tháng\s*\d{1,2}/.test(t) ||
+        /(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}/.test(t)) {
+      return now.getFullYear();
+    }
     m = t.match(/(\d+)\s*(giây|phút|giờ|ngày|tuần|tháng|năm|seconds?|minutes?|hours?|days?|weeks?|months?|years?|h|m|s|d|w|y)\b/);
     if (m) {
       const n = parseInt(m[1], 10);
@@ -238,11 +250,6 @@
       else if (['tuần', 'week', 'weeks', 'w'].includes(unit)) d.setDate(d.getDate() - n * 7);
       else if (['ngày', 'day', 'days', 'd'].includes(unit)) d.setDate(d.getDate() - n);
       return d.getFullYear();
-    }
-    // "12 tháng 3" / "March 12" without a year means the current year on Facebook.
-    if (/\d{1,2}\s*tháng\s*\d{1,2}/.test(t) ||
-        /(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}/.test(t)) {
-      return now.getFullYear();
     }
     return null;
   }
@@ -264,7 +271,8 @@
       const y = target && yearFromText(target.textContent);
       if (y) return y;
     }
-    const dateTexts = [...article.querySelectorAll('div, span')]
+    const dateTexts = [...article.querySelectorAll('div, span')].slice(0, 400)
+      .filter((n) => !n.closest('[aria-label*="Bình luận"], [aria-label*="bình luận"]'))
       .map((n) => norm(n.textContent))
       .filter((t) => t.length < 90 &&
         (/\d{1,2} tháng \d{1,2}, (19|20)\d{2}/.test(t) ||
@@ -326,15 +334,22 @@
   function findDeleteItem() {
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menu"] [role="button"]')]
       .filter(visible);
-    let exact = null;
+    let best = null;
+    let bestScore = Infinity;
     for (const item of items) {
-      const text = norm(item.innerText || item.getAttribute('aria-label'));
-      if (!text) continue;
-      const idx = DELETE_LABELS.findIndex((l) => text === l || text.startsWith(l));
-      if (idx === 0) return item;
-      if (idx > 0 && !exact) exact = item;
+      const firstLine = norm((item.innerText || item.getAttribute('aria-label') || '').split('\n')[0]);
+      if (!firstLine) continue;
+      // Never the variant that also bans/blocks the author.
+      if (/cấm|chặn|\bban\b|\bblock\b/.test(firstLine)) continue;
+      for (let idx = 0; idx < DELETE_LABELS.length; idx++) {
+        const label = DELETE_LABELS[idx];
+        let score = null;
+        if (firstLine === label) score = idx;
+        else if (label.length > 6 && firstLine.startsWith(label)) score = idx + 100;
+        if (score !== null && score < bestScore) { bestScore = score; best = item; }
+      }
     }
-    return exact;
+    return best;
   }
 
   function findConfirmButton() {
@@ -364,11 +379,12 @@
     const confirm = await waitFor(findConfirmButton, 5000);
     if (confirm) {
       confirm.click();
-      await sleep(1200);
-    } else {
-      await sleep(1200);
+      await waitFor(() => !post.container.isConnected || !findConfirmButton(), 4000);
+      await sleep(600);
+      return 'deleted';
     }
-    return 'deleted';
+    const gone = await waitFor(() => !post.container.isConnected, 3000);
+    return gone ? 'deleted' : 'no-confirm';
   }
 
   // ---------- Chạy ----------
@@ -376,6 +392,12 @@
     readPanel();
     if (!/\/groups\//.test(location.pathname)) {
       setStatus('Anh đang không ở trang nhóm. Mở nhóm → mục Thảo luận rồi bấm lại nhé.');
+      return;
+    }
+    if (settings.deleteYear > 0 &&
+        (settings.deleteYear < 2000 || settings.deleteYear > new Date().getFullYear())) {
+      setStatus('Năm ' + settings.deleteYear + ' không hợp lệ. Anh nhập năm từ 2000 đến ' +
+        new Date().getFullYear() + ', hoặc 0 để xóa mọi năm.');
       return;
     }
     running = true; stopFlag = false; deleted = 0; skipped = 0;
@@ -426,7 +448,10 @@
         next.container.dataset.xbnDone = 'fail';
         skipped++;
         failStreak++;
-        setStatus('Bài này không thấy nút xóa trong menu, bỏ qua. Đã xóa ' + deleted + ' bài, bỏ qua ' + skipped + ' bài.');
+        setStatus((result === 'no-confirm'
+          ? 'Đã bấm xóa nhưng không thấy hộp xác nhận và bài vẫn còn, bỏ qua bài này. '
+          : 'Bài này không thấy nút xóa trong menu, bỏ qua. ') +
+          'Đã xóa ' + deleted + ' bài, bỏ qua ' + skipped + ' bài.');
         if (failStreak >= 8) {
           stopRun('Nhiều bài liên tiếp không thấy nút xóa — có thể Facebook đã đổi giao diện hoặc anh không có quyền xóa trong nhóm này. Đã xóa ' + deleted + ' bài.');
           return;
@@ -458,7 +483,8 @@
     try {
       chrome.storage.local.get(['xbnResume'], (res) => {
         const r = res && res.xbnResume;
-        if (r && Date.now() - r.at < 6 * 3600 * 1000 && /\/groups\//.test(location.pathname)) {
+        if (r && Date.now() - r.at < 6 * 3600 * 1000 &&
+            r.group && r.group === groupIdOf(location.pathname)) {
           buildPanel();
           setStatus('Tự chạy lại sau khi tải lại trang…');
           setTimeout(() => { if (!running) startRun(); }, 3000);
