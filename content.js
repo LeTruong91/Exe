@@ -15,7 +15,8 @@
     'xóa', 'xoá', 'gỡ', 'xác nhận', 'đồng ý', 'delete', 'remove', 'confirm', 'ok'
   ];
   const MENU_HINTS = [
-    'hành động với bài viết', 'tùy chọn cho bài viết', 'tuỳ chọn cho bài viết',
+    'hành động đối với bài viết', 'hành động với bài viết',
+    'tùy chọn cho bài viết', 'tuỳ chọn cho bài viết',
     'actions for this post', 'options for this post', 'more options',
     'hành động', 'tùy chọn', 'tuỳ chọn', 'actions', 'options'
   ];
@@ -184,26 +185,40 @@
     return r.width > 0 && r.height > 0;
   }
 
-  function menuButtonOf(article) {
-    const buttons = [...article.querySelectorAll('div[role="button"], button, a[role="button"]')]
-      .filter(visible);
-    let best = null, bestScore = -1;
-    for (const b of buttons) {
-      const label = norm(b.getAttribute('aria-label'));
-      if (!label || label.includes('bình luận') || label.includes('comment')) continue;
-      let score = -1;
-      MENU_HINTS.forEach((hint, i) => { if (label.includes(hint)) score = Math.max(score, 100 - i); });
-      if (b.getAttribute('aria-haspopup') === 'menu') score += 5;
-      if (score > bestScore) { bestScore = score; best = b; }
+  function containerOf(btn) {
+    const marked = btn.closest('[aria-posinset]') || btn.closest('div[role="article"]');
+    if (marked) return marked;
+    let n = btn;
+    for (let i = 0; i < 16 && n.parentElement; i++) {
+      n = n.parentElement;
+      if (n.querySelector('[data-ad-rendering-role="profile_name"]') &&
+          n.querySelector('[data-ad-rendering-role="story_message"], [data-ad-rendering-role="like_button"]')) {
+        return n;
+      }
     }
-    if (bestScore >= 0) return best;
-    const top = article.getBoundingClientRect().top;
-    const fallback = buttons.filter((b) =>
-      b.getAttribute('aria-haspopup') === 'menu' &&
-      !norm(b.getAttribute('aria-label')).includes('bình luận') &&
-      !norm(b.getAttribute('aria-label')).includes('comment') &&
-      b.getBoundingClientRect().top - top < 160);
-    return fallback[0] || null;
+    n = btn;
+    for (let i = 0; i < 6 && n.parentElement; i++) n = n.parentElement;
+    return n;
+  }
+
+  function findPosts() {
+    const buttons = [...document.querySelectorAll(
+      'div[role="button"][aria-haspopup="menu"], button[aria-haspopup="menu"]')]
+      .filter(visible);
+    const posts = [];
+    const seen = new Set();
+    for (const btn of buttons) {
+      const label = norm(btn.getAttribute('aria-label'));
+      if (!label || label.includes('bình luận') || label.includes('comment')) continue;
+      const isPostMenu = (label.includes('bài viết') || label.includes('post')) &&
+        MENU_HINTS.some((hint) => label.includes(hint));
+      if (!isPostMenu) continue;
+      const container = containerOf(btn);
+      if (!container || seen.has(container) || container.dataset.xbnDone) continue;
+      seen.add(container);
+      posts.push({ btn, container });
+    }
+    return posts;
   }
 
   function yearFromText(text) {
@@ -242,6 +257,21 @@
     if (abbr) {
       const ts = parseInt(abbr.getAttribute('data-utime'), 10);
       if (ts > 0) return new Date(ts * 1000).getFullYear();
+    }
+    const described = [...article.querySelectorAll('a[aria-describedby]')];
+    for (const a of described) {
+      const target = document.getElementById(a.getAttribute('aria-describedby'));
+      const y = target && yearFromText(target.textContent);
+      if (y) return y;
+    }
+    const dateTexts = [...article.querySelectorAll('div, span')]
+      .map((n) => norm(n.textContent))
+      .filter((t) => t.length < 90 &&
+        (/\d{1,2} tháng \d{1,2}, (19|20)\d{2}/.test(t) ||
+         /(thứ|chủ nhật)[^,]*, \d{1,2} tháng/.test(t)));
+    for (const t of dateTexts) {
+      const y = yearFromText(t);
+      if (y) return y;
     }
     const links = [...article.querySelectorAll('a[href]')].filter((a) => {
       const href = a.getAttribute('href') || '';
@@ -323,10 +353,9 @@
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   }
 
-  async function deleteOne(article) {
-    const btn = menuButtonOf(article);
-    if (!btn) return 'no-menu';
-    article.scrollIntoView({ block: 'center' });
+  async function deleteOne(post) {
+    const btn = post.btn;
+    post.container.scrollIntoView({ block: 'center' });
     await sleep(400);
     btn.click();
     const item = await waitFor(findDeleteItem, 4000);
@@ -364,10 +393,7 @@
         stopRun('Đã xóa đủ ' + deleted + ' bài theo giới hạn. Dừng tại đây.');
         return;
       }
-      const articles = [...document.querySelectorAll('div[role="article"]')]
-        .filter((a) => visible(a) && !a.dataset.xbnDone &&
-          !(a.parentElement && a.parentElement.closest('div[role="article"]')));
-      const next = articles.find((a) => menuButtonOf(a));
+      const next = findPosts()[0];
 
       if (!next) {
         emptyRounds++;
@@ -382,10 +408,10 @@
       }
       emptyRounds = 0;
 
-      if (shouldSkip(next)) {
-        next.dataset.xbnDone = 'skip';
+      if (shouldSkip(next.container)) {
+        next.container.dataset.xbnDone = 'skip';
         skipped++;
-        setStatus('Bỏ qua 1 bài (' + (skipReason(next) || 'theo điều kiện') + '). Đã xóa ' + deleted + ', bỏ qua ' + skipped + '.');
+        setStatus('Bỏ qua 1 bài (' + (skipReason(next.container) || 'theo điều kiện') + '). Đã xóa ' + deleted + ', bỏ qua ' + skipped + '.');
         continue;
       }
 
@@ -394,10 +420,10 @@
       if (result === 'deleted') {
         deleted++;
         failStreak = 0;
-        if (next.isConnected) next.dataset.xbnDone = 'deleted';
+        if (next.container.isConnected) next.container.dataset.xbnDone = 'deleted';
         setStatus('Đã xóa ' + deleted + ' bài' + (skipped ? ', bỏ qua ' + skipped + ' bài' : '') + '.');
       } else {
-        next.dataset.xbnDone = 'fail';
+        next.container.dataset.xbnDone = 'fail';
         skipped++;
         failStreak++;
         setStatus('Bài này không thấy nút xóa trong menu, bỏ qua. Đã xóa ' + deleted + ' bài, bỏ qua ' + skipped + ' bài.');
