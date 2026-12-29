@@ -135,7 +135,7 @@
     const restartMinutes = num(settings.restartMinutes, 1);
     const restartBox = el('div', 'display:flex;align-items:center;gap:8px;flex:none');
     restartBox.append(autoRestart, restartMinutes);
-    row('Tự tải lại trang<span style="' + noteCss + '">sau số phút này và chạy tiếp</span>', restartBox);
+    row('Tự chạy khi vào nhóm<span style="' + noteCss + '">vào/F5 nhóm nào cũng tự chạy · tự tải lại sau số phút này</span>', restartBox);
 
     const row5 = el('div', 'display:flex;gap:8px;margin:12px 0 0');
     const sideBtn = el('button',
@@ -466,6 +466,11 @@
   function stopRun(message) {
     stopFlag = true;
     running = false;
+    if (settings.autoRestart && message && message.includes('bấm dừng')) {
+      settings.autoRestart = false;
+      saveSettings();
+      if (panel && panel._fields) panel._fields.autoRestart.checked = false;
+    }
     clearTimeout(reloadTimer);
     setResume(false);
     refreshButton();
@@ -480,16 +485,10 @@
   });
 
   loadSettings().then(() => {
-    try {
-      chrome.storage.local.get(['xbnResume'], (res) => {
-        const r = res && res.xbnResume;
-        if (r && Date.now() - r.at < 6 * 3600 * 1000 &&
-            r.group && r.group === groupIdOf(location.pathname)) {
-          buildPanel();
-          setStatus('Tự chạy lại sau khi tải lại trang…');
-          setTimeout(() => { if (!running) startRun(); }, 3000);
-        }
-      });
-    } catch (e) {}
+    if (settings.autoRestart && /\/groups\//.test(location.pathname)) {
+      buildPanel();
+      setStatus('Đã nhận nhóm này, tự chạy sau 3 giây… Muốn dừng hẳn thì bấm DỪNG LẠI.');
+      setTimeout(() => { if (!running) startRun(); }, 3000);
+    }
   });
 })();
