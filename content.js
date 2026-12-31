@@ -211,8 +211,7 @@
 
   function findPosts() {
     const buttons = [...document.querySelectorAll(
-      'div[role="button"][aria-haspopup="menu"], button[aria-haspopup="menu"]')]
-      .filter(visible);
+      'div[role="button"][aria-haspopup="menu"], button[aria-haspopup="menu"]')];
     const posts = [];
     const seen = new Set();
     for (const btn of buttons) {
@@ -220,7 +219,7 @@
       if (!label || label.includes('bình luận') || label.includes('comment')) continue;
       const isPostMenu = (label.includes('bài viết') || label.includes('post')) &&
         MENU_HINTS.some((hint) => label.includes(hint));
-      if (!isPostMenu) continue;
+      if (!isPostMenu || !visible(btn)) continue;
       const container = containerOf(btn);
       if (!container || seen.has(container) || container.dataset.xbnDone) continue;
       seen.add(container);
@@ -271,7 +270,7 @@
       const y = target && yearFromText(target.textContent);
       if (y) return y;
     }
-    const dateTexts = [...article.querySelectorAll('div, span')].slice(0, 400)
+    const dateTexts = [...article.querySelectorAll('div[aria-hidden="true"], span[aria-hidden="true"]')].slice(0, 60)
       .filter((n) => !n.closest('[aria-label*="Bình luận"], [aria-label*="bình luận"]'))
       .map((n) => norm(n.textContent))
       .filter((t) => t.length < 90 &&
@@ -415,27 +414,45 @@
         stopRun('Đã xóa đủ ' + deleted + ' bài theo giới hạn. Dừng tại đây.');
         return;
       }
-      const next = findPosts()[0];
+      const posts = findPosts();
+      let next = null;
+      let skippedNow = 0;
+      let lastReason = '';
+      for (const post of posts) {
+        if (settings.deleteYear > 0) {
+          const y = postYear(post.container);
+          if (y == null || y > settings.deleteYear) {
+            post.container.dataset.xbnDone = 'skip';
+            skipped++; skippedNow++;
+            lastReason = y == null ? 'không đọc được năm của bài'
+              : 'bài năm ' + y + ', mới hơn năm ' + settings.deleteYear;
+            continue;
+          }
+        }
+        next = post;
+        break;
+      }
 
       if (!next) {
+        if (skippedNow > 0) {
+          emptyRounds = 0;
+          setStatus('Bỏ qua ' + skippedNow + ' bài (' + lastReason + '), cuộn tiếp… Đã xóa ' +
+            deleted + ', bỏ qua ' + skipped + '.');
+          window.scrollBy(0, window.innerHeight * 2.5);
+          await sleep(900);
+          continue;
+        }
         emptyRounds++;
         if (emptyRounds > 6) {
           stopRun('Không còn bài nào để xóa nữa. Đã xóa ' + deleted + ' bài, bỏ qua ' + skipped + ' bài.');
           return;
         }
         setStatus('Đang cuộn xuống tìm thêm bài… Đã xóa ' + deleted + ' bài.');
-        window.scrollBy(0, window.innerHeight * 1.5);
-        await sleep(2500);
+        window.scrollBy(0, window.innerHeight * 2.5);
+        await sleep(1500);
         continue;
       }
       emptyRounds = 0;
-
-      if (shouldSkip(next.container)) {
-        next.container.dataset.xbnDone = 'skip';
-        skipped++;
-        setStatus('Bỏ qua 1 bài (' + (skipReason(next.container) || 'theo điều kiện') + '). Đã xóa ' + deleted + ', bỏ qua ' + skipped + '.');
-        continue;
-      }
 
       setStatus('Đang xóa bài thứ ' + (deleted + 1) + '…');
       const result = await deleteOne(next);
