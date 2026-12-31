@@ -23,7 +23,7 @@
 
   const DEFAULTS = {
     pauseMin: 3, pauseMax: 8, limit: 0,
-    autoRestart: false, restartMinutes: 30, side: 'right', deleteYear: 0
+    autoRestart: false, restartMinutes: 30, side: 'right', deleteYear: 0, apiMode: true
   };
 
   let settings = { ...DEFAULTS };
@@ -137,6 +137,10 @@
     restartBox.append(autoRestart, restartMinutes);
     row('Tự chạy khi vào nhóm<span style="' + noteCss + '">vào/F5 nhóm nào cũng tự chạy · tự tải lại sau số phút này</span>', restartBox);
 
+    const apiMode = el('input', 'width:17px;height:17px;cursor:pointer;accent-color:#1877f2;flex:none');
+    apiMode.type = 'checkbox'; apiMode.checked = settings.apiMode !== false;
+    row('Chế độ API (nhẹ)<span style="' + noteCss + '">quét bài bằng API, không cuộn trang · tắt = cuộn như cũ</span>', apiMode);
+
     const row5 = el('div', 'display:flex;gap:8px;margin:12px 0 0');
     const sideBtn = el('button',
       'flex:1;padding:8px 4px;border:1px solid #e4e6eb;border-radius:8px;background:#f0f2f5;cursor:pointer;font-size:13px;color:#1c1e21',
@@ -166,7 +170,7 @@
       'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài không đúng điều kiện năm sẽ được bỏ qua.');
     panel.appendChild(statusEl);
 
-    panel._fields = { pauseMin, pauseMax, limit, autoRestart, restartMinutes, deleteYear };
+    panel._fields = { pauseMin, pauseMax, limit, autoRestart, restartMinutes, deleteYear, apiMode };
     document.body.appendChild(panel);
   }
 
@@ -179,6 +183,7 @@
     settings.autoRestart = !!f.autoRestart.checked;
     settings.restartMinutes = Math.max(1, parseFloat(f.restartMinutes.value) || 30);
     settings.deleteYear = Math.max(0, parseInt(f.deleteYear.value, 10) || 0);
+    settings.apiMode = !!f.apiMode.checked;
     saveSettings();
   }
 
@@ -399,6 +404,7 @@
         new Date().getFullYear() + ', hoặc 0 để xóa mọi năm.');
       return;
     }
+    if (settings.apiMode) { startApiRun(); return; }
     running = true; stopFlag = false; deleted = 0; skipped = 0;
     refreshButton();
     setResume(!!settings.autoRestart);
@@ -480,9 +486,96 @@
     }
   }
 
+  // ---------- Chế độ API ----------
+  function queueGet() {
+    return new Promise((resolve) => {
+      try { chrome.storage.local.get(['xbnQueue'], (r) => resolve(r && r.xbnQueue || null)); }
+      catch (e) { resolve(null); }
+    });
+  }
+  function queueSet(q) {
+    return new Promise((resolve) => {
+      try {
+        if (q) chrome.storage.local.set({ xbnQueue: q }, resolve);
+        else chrome.storage.local.remove('xbnQueue', resolve);
+      } catch (e) { resolve(); }
+    });
+  }
+  function postUrl(group, postId) {
+    return 'https://web.facebook.com/groups/' + group + '/posts/' + postId + '/';
+  }
+
+  async function startApiRun() {
+    running = true; stopFlag = false; deleted = 0; skipped = 0;
+    refreshButton();
+    setResume(!!settings.autoRestart);
+    const group = groupIdOf(location.pathname);
+    const cap = settings.limit > 0 ? settings.limit : 300;
+    setStatus('Đang quét bài bằng API' +
+      (settings.deleteYear > 0 ? ' (chỉ lấy bài từ năm ' + settings.deleteYear + ' trở về trước)' : '') +
+      '… Nhóm nhiều bài có thể mất vài phút, anh cứ để trang mở.');
+    let res = null;
+    try {
+      res = await chrome.runtime.sendMessage(
+        { type: 'xbn-api-scan', deleteYear: settings.deleteYear, cap });
+    } catch (e) { res = null; }
+    if (stopFlag) return;
+    if (!res || !res.ok) {
+      stopRun('Quét API không được (' + ((res && res.error) || 'không rõ') +
+        '). Anh tắt Chế độ API để chạy kiểu cuộn trang, hoặc F5 rồi thử lại.');
+      return;
+    }
+    skipped = res.skipped || 0;
+    if (!res.targets || !res.targets.length) {
+      stopRun('Quét API xong: đã xem ' + (res.scanned || 0) + ' bài, không còn bài nào đúng điều kiện để xóa.');
+      return;
+    }
+    const queue = { group, items: res.targets, idx: 0, deleted: 0, skipped, failed: 0 };
+    await queueSet(queue);
+    setStatus('Quét xong: tìm thấy ' + res.targets.length + ' bài cần xóa' +
+      (skipped ? ' (bỏ qua ' + skipped + ' bài mới hơn)' : '') + '. Bắt đầu xóa từng bài…');
+    await sleep(800);
+    location.href = postUrl(group, res.targets[0].postId);
+  }
+
+  async function processQueue(queue) {
+    buildPanel();
+    running = true; stopFlag = false;
+    deleted = queue.deleted; skipped = queue.skipped;
+    refreshButton();
+    const item = queue.items[queue.idx];
+    setStatus('Đang xóa bài ' + (queue.idx + 1) + '/' + queue.items.length +
+      ' (năm ' + item.year + ')… Đã xóa ' + queue.deleted + ' bài.');
+    const post = await waitFor(() => findPosts()[0], 12000);
+    let result = 'no-post';
+    if (post) result = await deleteOne(post);
+    if (stopFlag) return;
+    if (result === 'deleted') queue.deleted++;
+    else queue.failed++;
+    queue.idx++;
+    await queueSet(queue);
+    const pause = settings.pauseMin + Math.random() * Math.max(0, settings.pauseMax - settings.pauseMin);
+    if (pause > 0) await sleep(pause * 1000);
+    if (stopFlag) return;
+    if (queue.idx < queue.items.length) {
+      location.href = postUrl(queue.group, queue.items[queue.idx].postId);
+    } else {
+      await queueSet(null);
+      try {
+        chrome.storage.local.set({ xbnDoneMsg: 'Xóa xong đợt API: đã xóa ' + queue.deleted +
+          ' bài' + (queue.failed ? ', không xóa được ' + queue.failed + ' bài' : '') +
+          (queue.skipped ? ', bỏ qua ' + queue.skipped + ' bài mới hơn' : '') + '.' });
+      } catch (e) {}
+      location.href = 'https://web.facebook.com/groups/' + queue.group + '/';
+    }
+  }
+
   function stopRun(message) {
     stopFlag = true;
     running = false;
+    if (message && message.includes('bấm dừng')) {
+      try { chrome.storage.local.remove('xbnQueue'); } catch (e) {}
+    }
     if (settings.autoRestart && message && message.includes('bấm dừng')) {
       settings.autoRestart = false;
       saveSettings();
@@ -501,7 +594,24 @@
     }
   });
 
-  loadSettings().then(() => {
+  loadSettings().then(async () => {
+    const queue = await queueGet();
+    if (queue && queue.items && queue.idx < queue.items.length) {
+      const m = location.pathname.match(/\/groups\/([^/?#]+)\/posts\/(\d+)/);
+      if (m && m[2] === String(queue.items[queue.idx].postId)) {
+        processQueue(queue);
+        return;
+      }
+    }
+    try {
+      chrome.storage.local.get(['xbnDoneMsg'], (r) => {
+        if (r && r.xbnDoneMsg && /\/groups\//.test(location.pathname)) {
+          buildPanel();
+          setStatus(r.xbnDoneMsg);
+          chrome.storage.local.remove('xbnDoneMsg');
+        }
+      });
+    } catch (e) {}
     if (settings.autoRestart && /\/groups\//.test(location.pathname)) {
       buildPanel();
       setStatus('Đã nhận nhóm này, tự chạy sau 3 giây… Muốn dừng hẳn thì bấm DỪNG LẠI.');
