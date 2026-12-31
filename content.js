@@ -563,29 +563,17 @@
     let skipped = 0;
     let scanned = 0;
 
+    let cursor = null;
     for (let page = 0; page < 600 && !stopFlag; page++) {
-      const body = new URLSearchParams({
-        av: userId, __user: userId, __a: '1', fb_dtsg: dtsg, lsd,
-        fb_api_caller_class: 'RelayModern',
-        fb_api_req_friendly_name: 'GroupsCometFeedRegularStoriesPaginationQuery',
-        server_timestamps: 'true', variables: JSON.stringify(base),
-        doc_id: '29986692790927463'
-      });
-      let text;
+      let res = null;
       try {
-        const res = await fetch('/api/graphql/', {
-          method: 'POST', credentials: 'include',
-          headers: { 'content-type': 'application/x-www-form-urlencoded',
-            'x-fb-friendly-name': 'GroupsCometFeedRegularStoriesPaginationQuery', 'x-fb-lsd': lsd },
-          body
-        });
-        text = (await res.text()).replace(/^for \(;;\);/, '');
-      } catch (e) {
-        return { ok: false, error: 'không gọi được API' };
+        res = await chrome.runtime.sendMessage(
+          { type: 'xbn-api-page', reset: page === 0, cursor });
+      } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+      if (!res || !res.ok) {
+        return { ok: false, error: (res && res.error) || 'không gọi được API' };
       }
-      if (text.includes('"errors"') && !text.includes('creation_time')) {
-        return { ok: false, error: 'Facebook trả lỗi, có thể đã đổi API' };
-      }
+      const text = res.text;
       const posts = [];
       let endCursor = null;
       const collect = (o) => {
@@ -621,7 +609,7 @@
       setStatus('Đang quét API… đã xem ' + scanned + ' bài, tìm thấy ' + targets.length +
         ' bài cần xóa' + (skipped ? ', bỏ qua ' + skipped + ' bài mới hơn' : '') + '.');
       if (targets.length >= cap || !endCursor) break;
-      base.cursor = endCursor;
+      cursor = endCursor;
       await sleep(600);
     }
     return { ok: true, targets, skipped, scanned };
