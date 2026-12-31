@@ -405,11 +405,26 @@
     post.container.scrollIntoView({ block: 'center' });
     await sleep(400);
     realClick(btn);
-    let item = await waitFor(findDeleteItem, 4000);
+    let item = await waitFor(findDeleteItem, 3000);
     if (!item) {
-      // Thử click lại lần nữa, menu Facebook đôi khi không mở ở click đầu.
-      realClick(btn);
-      item = await waitFor(findDeleteItem, 4000);
+      // Cách 2: focus nút rồi nhấn Enter như dùng bàn phím.
+      btn.focus();
+      for (const type of ['keydown', 'keypress', 'keyup']) {
+        btn.dispatchEvent(new KeyboardEvent(type,
+          { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+      }
+      item = await waitFor(findDeleteItem, 3000);
+    }
+    if (!item) {
+      // Cách 3: click vào biểu tượng ba chấm bên trong nút.
+      const inner = btn.querySelector('svg') || btn.firstElementChild;
+      if (inner) realClick(inner);
+      item = await waitFor(findDeleteItem, 3000);
+    }
+    if (!item) {
+      // Cách 4: click thường một lần nữa.
+      btn.click();
+      item = await waitFor(findDeleteItem, 3000);
     }
     if (!item) { closeMenu(); await sleep(400); return 'no-delete-item'; }
     realClick(item);
