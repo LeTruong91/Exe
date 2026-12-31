@@ -402,8 +402,16 @@
 
   async function deleteOne(post) {
     const btn = post.btn;
-    post.container.scrollIntoView({ block: 'center' });
-    await sleep(400);
+    // Cuộn đúng nút menu vào giữa màn hình (trang bài viết hay tự cuộn
+    // xuống phần bình luận, nút menu nằm phía trên ngoài màn hình).
+    btn.scrollIntoView({ block: 'center' });
+    await sleep(600);
+    let r = btn.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) {
+      window.scrollBy(0, r.top - window.innerHeight / 2);
+      await sleep(400);
+      r = btn.getBoundingClientRect();
+    }
     realClick(btn);
     let item = await waitFor(findDeleteItem, 3000);
     if (!item) {
