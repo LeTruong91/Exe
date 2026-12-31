@@ -514,11 +514,17 @@
     setStatus('Đang quét bài bằng API' +
       (settings.deleteYear > 0 ? ' (chỉ lấy bài từ năm ' + settings.deleteYear + ' trở về trước)' : '') +
       '… Nhóm nhiều bài có thể mất vài phút, anh cứ để trang mở.');
+    let ping = null;
+    try { ping = await chrome.runtime.sendMessage({ type: 'xbn-ping' }); } catch (e) {}
+    if (!ping || !ping.ok) {
+      stopRun('Extension chưa nạp bản mới. Anh vào chrome://extensions bấm Reload ở extension Xóa bài viết nhóm, rồi F5 trang nhóm và chạy lại.');
+      return;
+    }
     let res = null;
     try {
       res = await chrome.runtime.sendMessage(
         { type: 'xbn-api-scan', deleteYear: settings.deleteYear, cap });
-    } catch (e) { res = null; }
+    } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
     if (stopFlag) return;
     if (!res || !res.ok) {
       stopRun('Quét API không được (' + ((res && res.error) || 'không rõ') +

@@ -160,10 +160,10 @@ function apiScan(deleteYear, cap) {
         scanned++;
         const year = new Date(p.creation_time * 1000).getFullYear();
         if (deleteYear > 0 && year > deleteYear) { skipped++; continue; }
-        let postId = '';
+        let postId = p.post_id ? String(p.post_id) : '';
         try {
           const decoded = atob(p.id.replace(/-/g, '+').replace(/_/g, '/'));
-          postId = (decoded.match(/VK:(\d+)/) || [])[1] || '';
+          if (!postId) postId = (decoded.match(/VK:(\d+)/) || [])[1] || '';
         } catch (e) {}
         if (postId) targets.push({ postId, year });
         if (targets.length >= cap) break;
@@ -177,6 +177,7 @@ function apiScan(deleteYear, cap) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === 'xbn-ping') { sendResponse({ ok: true, api: 1 }); return; }
   if (!msg || msg.type !== 'xbn-api-scan' || !sender.tab || !sender.tab.id) return;
   chrome.scripting.executeScript({
     target: { tabId: sender.tab.id },
