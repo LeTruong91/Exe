@@ -737,9 +737,21 @@
   loadSettings().then(async () => {
     const queue = await queueGet();
     if (queue && queue.items && queue.idx < queue.items.length) {
-      const m = location.pathname.match(/\/groups\/([^/?#]+)\/posts\/(\d+)/);
-      if (m && m[2] === String(queue.items[queue.idx].postId)) {
+      const currentId = String(queue.items[queue.idx].postId);
+      // Facebook hay chuyển hướng link bài viết sang dạng khác
+      // (/permalink/, story_fbid=...), nên chỉ cần id bài có trong URL là xử lý.
+      if (location.href.includes(currentId)) {
         processQueue(queue);
+        return;
+      }
+      // Đang ở trang nhóm mà hàng đợi còn dở: nhảy tiếp tới bài đang chờ xóa,
+      // không quét lại từ đầu.
+      if (groupIdOf(location.pathname) === String(queue.group) &&
+          !/\/posts\/|\/permalink\//.test(location.pathname)) {
+        buildPanel();
+        setStatus('Còn ' + (queue.items.length - queue.idx) +
+          ' bài trong hàng đợi xóa, chuyển tới bài tiếp theo…');
+        setTimeout(() => { location.href = postUrl(queue.group, currentId); }, 1200);
         return;
       }
     }
