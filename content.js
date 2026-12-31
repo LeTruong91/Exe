@@ -166,6 +166,13 @@
     startBtn.onclick = () => { if (running) stopRun('Anh đã bấm dừng.'); else startRun(); };
     panel.appendChild(startBtn);
 
+    const downloadBtn = el('button',
+      'width:100%;padding:9px;border:1px solid #e4e6eb;border-radius:9px;background:#f0f2f5;' +
+      'font-size:13.5px;font-weight:600;cursor:pointer;margin-top:8px;color:#1c1e21',
+      'Tải danh sách id bài cần xóa');
+    downloadBtn.onclick = downloadIdList;
+    panel.appendChild(downloadBtn);
+
     statusEl = el('div', 'font-size:12.5px;color:#606770;margin-top:10px;line-height:1.45',
       'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài không đúng điều kiện năm sẽ được bỏ qua.');
     panel.appendChild(statusEl);
@@ -606,6 +613,9 @@
         if (postId) targets.push({ postId, year });
         if (targets.length >= cap) break;
       }
+      try {
+        chrome.storage.local.set({ xbnLastScan: { group: groupIdOf(location.pathname), items: targets } });
+      } catch (e) {}
       setStatus('Đang quét API… đã xem ' + scanned + ' bài, tìm thấy ' + targets.length +
         ' bài cần xóa' + (skipped ? ', bỏ qua ' + skipped + ' bài mới hơn' : '') + '.');
       if (targets.length >= cap || !endCursor) break;
@@ -613,6 +623,28 @@
       await sleep(600);
     }
     return { ok: true, targets, skipped, scanned };
+  }
+
+  function downloadIdList() {
+    try {
+      chrome.storage.local.get(['xbnQueue', 'xbnLastScan'], (r) => {
+        const data = (r && r.xbnQueue && r.xbnQueue.items && r.xbnQueue.items.length)
+          ? r.xbnQueue : (r && r.xbnLastScan);
+        if (!data || !data.items || !data.items.length) {
+          setStatus('Chưa có danh sách id nào. Anh chạy quét API trước nhé.');
+          return;
+        }
+        const lines = data.items.map((it) =>
+          it.postId + '\t' + it.year + '\t' + postUrl(data.group, it.postId));
+        const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'danh-sach-id-bai-can-xoa-' + data.group + '.txt';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        setStatus('Đã tải danh sách ' + data.items.length + ' id bài cần xóa.');
+      });
+    } catch (e) { setStatus('Không tải được danh sách id.'); }
   }
 
   async function startApiRun() {
