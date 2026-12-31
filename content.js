@@ -767,7 +767,12 @@
     const item = queue.items[queue.idx];
     setStatus('Đang xóa bài ' + (queue.idx + 1) + '/' + queue.items.length +
       ' (năm ' + item.year + ')… Đã xóa ' + queue.deleted + ' bài.');
-    const post = await waitFor(() => findPosts()[0], 15000);
+    // Bài viết mở trong hộp thoại nổi trên trang nhóm: ưu tiên nút menu
+    // nằm trong hộp thoại, không lấy nút của bài phía sau.
+    const post = await waitFor(() => {
+      const posts = findPosts();
+      return posts.find((x) => x.btn.closest('[role="dialog"]')) || posts[0];
+    }, 15000);
     let result = 'no-post';
     if (post) {
       setStatus('Đã thấy nút menu của bài ' + (queue.idx + 1) + '/' + queue.items.length +
