@@ -166,12 +166,22 @@
     startBtn.onclick = () => { if (running) stopRun('Anh đã bấm dừng.'); else startRun(); };
     panel.appendChild(startBtn);
 
-    const downloadBtn = el('button',
-      'width:100%;padding:9px;border:1px solid #e4e6eb;border-radius:9px;background:#f0f2f5;' +
-      'font-size:13.5px;font-weight:600;cursor:pointer;margin-top:8px;color:#1c1e21',
-      'Tải danh sách id bài cần xóa');
+    const idRow = el('div', 'display:flex;gap:8px;margin-top:8px');
+    const idBtnCss = 'flex:1;padding:9px 4px;border:1px solid #e4e6eb;border-radius:9px;background:#f0f2f5;' +
+      'font-size:13px;font-weight:600;cursor:pointer;color:#1c1e21';
+    const downloadBtn = el('button', idBtnCss, 'Tải danh sách id');
     downloadBtn.onclick = downloadIdList;
-    panel.appendChild(downloadBtn);
+    const importBtn = el('button', idBtnCss, 'Nạp danh sách id');
+    const fileInput = el('input', 'display:none');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,.txt';
+    importBtn.onclick = () => fileInput.click();
+    fileInput.onchange = () => {
+      if (fileInput.files && fileInput.files[0]) importIdList(fileInput.files[0]);
+      fileInput.value = '';
+    };
+    idRow.append(downloadBtn, importBtn, fileInput);
+    panel.appendChild(idRow);
 
     statusEl = el('div', 'font-size:12.5px;color:#606770;margin-top:10px;line-height:1.45',
       'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài không đúng điều kiện năm sẽ được bỏ qua.');
@@ -661,6 +671,46 @@
         setStatus('Đã tải danh sách ' + data.items.length + ' id bài cần xóa.');
       });
     } catch (e) { setStatus('Không tải được danh sách id.'); }
+  }
+
+  async function importIdList(file) {
+    readPanel();
+    const group = groupIdOf(location.pathname);
+    if (!group) {
+      setStatus('Anh mở trang nhóm trước rồi mới nạp danh sách id nhé.');
+      return;
+    }
+    let text = '';
+    try { text = await file.text(); } catch (e) {}
+    let items = [];
+    try {
+      const data = JSON.parse(text);
+      const arr = Array.isArray(data) ? data : (data.items || []);
+      items = arr.map((it) => ({
+        postId: String(it.postId || it.id || ''),
+        year: parseInt(it.year, 10) || 0
+      })).filter((it) => /^\d+$/.test(it.postId));
+    } catch (e) {
+      // File text: mỗi dòng id, hoặc id + năm + link cách nhau bằng tab/khoảng trắng.
+      items = text.split('\n').map((line) => {
+        const m = line.match(/(\d{8,})/);
+        if (!m) return null;
+        const y = line.match(/\b(19|20)\d{2}\b/);
+        return { postId: m[1], year: y ? parseInt(y[0], 10) : 0 };
+      }).filter(Boolean);
+    }
+    const seen = new Set();
+    items = items.filter((it) => !seen.has(it.postId) && seen.add(it.postId));
+    if (!items.length) {
+      setStatus('Không đọc được id nào trong file. File JSON dạng [{\"postId\": \"...\", \"year\": 2021}] hoặc text mỗi dòng một id.');
+      return;
+    }
+    const queue = { group, items, idx: 0, deleted: 0, skipped: 0, failed: 0 };
+    await queueSet(queue);
+    try { chrome.storage.local.set({ xbnLastScan: { group, items } }); } catch (e) {}
+    setStatus('Đã nạp ' + items.length + ' id bài. Bắt đầu xóa từng bài…');
+    await sleep(800);
+    location.href = postUrl(group, items[0].postId);
   }
 
   async function startApiRun() {
