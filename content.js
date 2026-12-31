@@ -379,17 +379,33 @@
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   }
 
+  function realClick(node) {
+    const r = node.getBoundingClientRect();
+    const opts = { bubbles: true, cancelable: true, view: window,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    node.dispatchEvent(new PointerEvent('pointerdown', opts));
+    node.dispatchEvent(new MouseEvent('mousedown', opts));
+    node.dispatchEvent(new PointerEvent('pointerup', opts));
+    node.dispatchEvent(new MouseEvent('mouseup', opts));
+    node.click();
+  }
+
   async function deleteOne(post) {
     const btn = post.btn;
     post.container.scrollIntoView({ block: 'center' });
     await sleep(400);
-    btn.click();
-    const item = await waitFor(findDeleteItem, 4000);
+    realClick(btn);
+    let item = await waitFor(findDeleteItem, 4000);
+    if (!item) {
+      // Thử click lại lần nữa, menu Facebook đôi khi không mở ở click đầu.
+      realClick(btn);
+      item = await waitFor(findDeleteItem, 4000);
+    }
     if (!item) { closeMenu(); await sleep(400); return 'no-delete-item'; }
-    item.click();
+    realClick(item);
     const confirm = await waitFor(findConfirmButton, 5000);
     if (confirm) {
-      confirm.click();
+      realClick(confirm);
       await waitFor(() => !post.container.isConnected || !findConfirmButton(), 4000);
       await sleep(600);
       return 'deleted';
@@ -686,9 +702,15 @@
     const item = queue.items[queue.idx];
     setStatus('Đang xóa bài ' + (queue.idx + 1) + '/' + queue.items.length +
       ' (năm ' + item.year + ')… Đã xóa ' + queue.deleted + ' bài.');
-    const post = await waitFor(() => findPosts()[0], 12000);
+    const post = await waitFor(() => findPosts()[0], 15000);
     let result = 'no-post';
-    if (post) result = await deleteOne(post);
+    if (post) {
+      setStatus('Đã thấy nút menu của bài ' + (queue.idx + 1) + '/' + queue.items.length +
+        ', đang click xóa…');
+      result = await deleteOne(post);
+    } else {
+      setStatus('Không thấy nút menu của bài này, bỏ qua chuyển bài tiếp theo…');
+    }
     if (stopFlag) return;
     if (result === 'deleted') queue.deleted++;
     else queue.failed++;
