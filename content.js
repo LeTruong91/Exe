@@ -505,6 +505,128 @@
     return 'https://web.facebook.com/groups/' + group + '/posts/' + postId + '/';
   }
 
+
+  // Quét API ngay trong content script (không qua background, tránh service
+  // worker bị Chrome tắt giữa chừng khi quét lâu).
+  async function apiScanLocal(deleteYear, cap) {
+    const html = document.documentElement.innerHTML;
+    const dtsg = (html.match(/"DTSGInitialData",\[\],\{"token":"([^"]+)"/) || [])[1];
+    const lsd = (html.match(/"LSD",\[\],\{"token":"([^"]+)"/) || [])[1];
+    const groupId = groupIdOf(location.pathname);
+    const userId = (document.cookie.match(/c_user=(\d+)/) || [])[1];
+    if (!dtsg || !lsd || !groupId || !userId) return { ok: false, error: 'không lấy được token trang' };
+
+    const pv = {
+      '__relay_internal__pv__GHLShouldChangeAdIdFieldNamerelayprovider': true,
+      '__relay_internal__pv__GHLShouldChangeSponsoredDataFieldNamerelayprovider': true,
+      '__relay_internal__pv__CometFeedStory_enable_reactor_facepilerelayprovider': false,
+      '__relay_internal__pv__CometFeedStory_enable_post_permalink_white_space_clickrelayprovider': false,
+      '__relay_internal__pv__CometUFICommentActionLinksRewriteEnabledrelayprovider': true,
+      '__relay_internal__pv__IsWorkUserrelayprovider': false,
+      '__relay_internal__pv__CometUFICommentAvatarStickerAnimatedImagerelayprovider': false,
+      '__relay_internal__pv__CometUFICommentActionLinkStableIDsrelayprovider': false,
+      '__relay_internal__pv__ShowWorkplaceAgentAttributionrelayprovider': false,
+      '__relay_internal__pv__TestPilotShouldIncludeDemoAdUseCaserelayprovider': false,
+      '__relay_internal__pv__FBReels_deprecate_short_form_video_context_gkrelayprovider': true,
+      '__relay_internal__pv__CometUFI_dedicated_comment_routable_dialog_gkrelayprovider': true,
+      '__relay_internal__pv__FBReels_enable_view_dubbed_audio_type_gkrelayprovider': true,
+      '__relay_internal__pv__CometFeedShareMedia_shouldPrefetchShareImagerelayprovider': false,
+      '__relay_internal__pv__CometImmersivePhotoCanUserDisable3DMotionrelayprovider': false,
+      '__relay_internal__pv__WorkCometIsEmployeeGKProviderrelayprovider': false,
+      '__relay_internal__pv__IsMergQAPollsrelayprovider': false,
+      '__relay_internal__pv__FBReelsMediaFooter_comet_enable_reels_ads_gkrelayprovider': true,
+      '__relay_internal__pv__CometUFIReactionsEnableShortNamerelayprovider': false,
+      '__relay_internal__pv__CometUFICommentAutoTranslationTyperelayprovider': 'AUTO_TRANSLATE',
+      '__relay_internal__pv__GeminiUFISaveToKnowledgeHubGKrelayprovider': false,
+      '__relay_internal__pv__CometUFIShareActionMigrationrelayprovider': true,
+      '__relay_internal__pv__CometUFISingleLineUFIrelayprovider': true,
+      '__relay_internal__pv__relay_provider_comet_ufi_ssr_seo_deferrelayprovider': true,
+      '__relay_internal__pv__FBReelsIFUTileContent_reelsIFUPlayOnHoverrelayprovider': true,
+      '__relay_internal__pv__GroupsCometGYSJFeedItemHeightrelayprovider': 206,
+      '__relay_internal__pv__StoriesShouldEnablePhotosensitiveContentWarningrelayprovider': true,
+      '__relay_internal__pv__ShouldEnableBakedInTextStoriesrelayprovider': false,
+      '__relay_internal__pv__StoriesShouldIncludeFbNotesrelayprovider': true
+    };
+    const base = {
+      count: 20,
+      cursor: (html.match(/"end_cursor":"([^"]+)"/) || [])[1] || null,
+      feedLocation: 'GROUP', feedType: 'DISCUSSION', feedbackSource: 0,
+      filterTopicId: null, focusCommentID: null,
+      privacySelectorRenderLocation: 'COMET_STREAM', referringStoryRenderLocation: null,
+      renderLocation: 'group', scale: 1, sortingSetting: 'CHRONOLOGICAL',
+      stream_initial_count: 1, useDefaultActor: false,
+      youthIntegrityHostID: groupId, id: groupId, ...pv
+    };
+
+    const targets = [];
+    const seen = new Set();
+    let skipped = 0;
+    let scanned = 0;
+
+    for (let page = 0; page < 600 && !stopFlag; page++) {
+      const body = new URLSearchParams({
+        av: userId, __user: userId, __a: '1', fb_dtsg: dtsg, lsd,
+        fb_api_caller_class: 'RelayModern',
+        fb_api_req_friendly_name: 'GroupsCometFeedRegularStoriesPaginationQuery',
+        server_timestamps: 'true', variables: JSON.stringify(base),
+        doc_id: '29986692790927463'
+      });
+      let text;
+      try {
+        const res = await fetch('/api/graphql/', {
+          method: 'POST', credentials: 'include',
+          headers: { 'content-type': 'application/x-www-form-urlencoded',
+            'x-fb-friendly-name': 'GroupsCometFeedRegularStoriesPaginationQuery', 'x-fb-lsd': lsd },
+          body
+        });
+        text = (await res.text()).replace(/^for \(;;\);/, '');
+      } catch (e) {
+        return { ok: false, error: 'không gọi được API' };
+      }
+      if (text.includes('"errors"') && !text.includes('creation_time')) {
+        return { ok: false, error: 'Facebook trả lỗi, có thể đã đổi API' };
+      }
+      const posts = [];
+      let endCursor = null;
+      const collect = (o) => {
+        if (!o || typeof o !== 'object') return;
+        if (o.creation_time && o.id) posts.push(o);
+        for (const v of Object.values(o)) collect(v);
+      };
+      for (const line of text.split('\n')) {
+        if (!line.trim()) continue;
+        try {
+          const json = JSON.parse(line);
+          collect(json);
+          const m = JSON.stringify(json).match(/"end_cursor":"([^"]+)"/);
+          if (m) endCursor = m[1];
+        } catch (e) {}
+      }
+      for (const post of posts) {
+        if (seen.has(post.id)) continue;
+        seen.add(post.id);
+        scanned++;
+        const year = new Date(post.creation_time * 1000).getFullYear();
+        if (deleteYear > 0 && year > deleteYear) { skipped++; continue; }
+        let postId = post.post_id ? String(post.post_id) : '';
+        if (!postId) {
+          try {
+            const decoded = atob(post.id.replace(/-/g, '+').replace(/_/g, '/'));
+            postId = (decoded.match(/VK:(\d+)/) || [])[1] || '';
+          } catch (e) {}
+        }
+        if (postId) targets.push({ postId, year });
+        if (targets.length >= cap) break;
+      }
+      setStatus('Đang quét API… đã xem ' + scanned + ' bài, tìm thấy ' + targets.length +
+        ' bài cần xóa' + (skipped ? ', bỏ qua ' + skipped + ' bài mới hơn' : '') + '.');
+      if (targets.length >= cap || !endCursor) break;
+      base.cursor = endCursor;
+      await sleep(600);
+    }
+    return { ok: true, targets, skipped, scanned };
+  }
+
   async function startApiRun() {
     running = true; stopFlag = false; deleted = 0; skipped = 0;
     refreshButton();
@@ -514,17 +636,7 @@
     setStatus('Đang quét bài bằng API' +
       (settings.deleteYear > 0 ? ' (chỉ lấy bài từ năm ' + settings.deleteYear + ' trở về trước)' : '') +
       '… Nhóm nhiều bài có thể mất vài phút, anh cứ để trang mở.');
-    let ping = null;
-    try { ping = await chrome.runtime.sendMessage({ type: 'xbn-ping' }); } catch (e) {}
-    if (!ping || !ping.ok) {
-      stopRun('Extension chưa nạp bản mới. Anh vào chrome://extensions bấm Reload ở extension Xóa bài viết nhóm, rồi F5 trang nhóm và chạy lại.');
-      return;
-    }
-    let res = null;
-    try {
-      res = await chrome.runtime.sendMessage(
-        { type: 'xbn-api-scan', deleteYear: settings.deleteYear, cap });
-    } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    const res = await apiScanLocal(settings.deleteYear, cap);
     if (stopFlag) return;
     if (!res || !res.ok) {
       stopRun('Quét API không được (' + ((res && res.error) || 'không rõ') +
