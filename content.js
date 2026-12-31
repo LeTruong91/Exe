@@ -564,7 +564,7 @@
     let scanned = 0;
 
     let cursor = null;
-    for (let page = 0; page < 5000 && !stopFlag; page++) {
+    for (let page = 0; !stopFlag; page++) {
       let res = null;
       try {
         res = await chrome.runtime.sendMessage(
@@ -620,7 +620,7 @@
     refreshButton();
     setResume(!!settings.autoRestart);
     const group = groupIdOf(location.pathname);
-    const cap = settings.limit > 0 ? settings.limit : 300;
+    const cap = settings.limit > 0 ? settings.limit : Infinity;
     setStatus('Đang quét bài bằng API' +
       (settings.deleteYear > 0 ? ' (chỉ lấy bài từ năm ' + settings.deleteYear + ' trở về trước)' : '') +
       '… Nhóm nhiều bài có thể mất vài phút, anh cứ để trang mở.');
