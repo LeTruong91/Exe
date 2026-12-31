@@ -564,7 +564,7 @@
     let scanned = 0;
 
     let cursor = null;
-    for (let page = 0; page < 600 && !stopFlag; page++) {
+    for (let page = 0; page < 5000 && !stopFlag; page++) {
       let res = null;
       try {
         res = await chrome.runtime.sendMessage(
@@ -633,7 +633,9 @@
     }
     skipped = res.skipped || 0;
     if (!res.targets || !res.targets.length) {
-      stopRun('Quét API xong: đã xem ' + (res.scanned || 0) + ' bài, không còn bài nào đúng điều kiện để xóa.');
+      stopRun('Quét API xong: đã xem ' + (res.scanned || 0) + ' bài' +
+        (skipped ? ', tất cả đều mới hơn năm ' + settings.deleteYear : '') +
+        ', không còn bài nào đúng điều kiện để xóa.');
       return;
     }
     const queue = { group, items: res.targets, idx: 0, deleted: 0, skipped, failed: 0 };
