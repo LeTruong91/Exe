@@ -400,41 +400,53 @@
     node.click();
   }
 
+  function menuOpen() {
+    return [...document.querySelectorAll('[role="menu"]')].some(visible);
+  }
+  function menuLabels() {
+    return [...document.querySelectorAll('[role="menuitem"]')]
+      .filter(visible)
+      .map((n) => norm((n.innerText || '').split('\n')[0]))
+      .filter(Boolean).slice(0, 8).join(' · ');
+  }
+
   async function deleteOne(post) {
     const btn = post.btn;
     // Cuộn đúng nút menu vào giữa màn hình (trang bài viết hay tự cuộn
     // xuống phần bình luận, nút menu nằm phía trên ngoài màn hình).
     btn.scrollIntoView({ block: 'center' });
     await sleep(600);
-    let r = btn.getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
     if (r.top < 0 || r.bottom > window.innerHeight) {
       window.scrollBy(0, r.top - window.innerHeight / 2);
       await sleep(400);
-      r = btn.getBoundingClientRect();
     }
-    realClick(btn);
-    let item = await waitFor(findDeleteItem, 3000);
-    if (!item) {
-      // Cách 2: focus nút rồi nhấn Enter như dùng bàn phím.
-      btn.focus();
-      for (const type of ['keydown', 'keypress', 'keyup']) {
-        btn.dispatchEvent(new KeyboardEvent(type,
-          { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+
+    const attempts = [
+      () => realClick(btn),
+      () => {
+        btn.focus();
+        for (const type of ['keydown', 'keypress', 'keyup']) {
+          btn.dispatchEvent(new KeyboardEvent(type,
+            { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+        }
+      },
+      () => { const inner = btn.querySelector('svg') || btn.firstElementChild; if (inner) realClick(inner); },
+      () => btn.click()
+    ];
+    let item = null;
+    for (let i = 0; i < attempts.length && !item; i++) {
+      attempts[i]();
+      item = await waitFor(findDeleteItem, 2500);
+      if (!item && menuOpen()) {
+        // Menu đã mở nhưng không có nút xóa: dừng ngay, báo rõ menu có gì.
+        const labels = menuLabels();
+        closeMenu();
+        await sleep(400);
+        return 'no-delete-item:' + labels;
       }
-      item = await waitFor(findDeleteItem, 3000);
     }
-    if (!item) {
-      // Cách 3: click vào biểu tượng ba chấm bên trong nút.
-      const inner = btn.querySelector('svg') || btn.firstElementChild;
-      if (inner) realClick(inner);
-      item = await waitFor(findDeleteItem, 3000);
-    }
-    if (!item) {
-      // Cách 4: click thường một lần nữa.
-      btn.click();
-      item = await waitFor(findDeleteItem, 3000);
-    }
-    if (!item) { closeMenu(); await sleep(400); return 'no-delete-item'; }
+    if (!item) { closeMenu(); await sleep(400); return 'menu-not-open'; }
     realClick(item);
     const confirm = await waitFor(findConfirmButton, 5000);
     if (confirm) {
@@ -780,7 +792,7 @@
     const post = await waitFor(() => {
       const posts = findPosts();
       return posts.find((x) => x.btn.closest('[role="dialog"]')) || posts[0];
-    }, 15000);
+    }, 8000);
     let result = 'no-post';
     if (post) {
       setStatus('Đã thấy nút menu của bài ' + (queue.idx + 1) + '/' + queue.items.length +
@@ -791,7 +803,16 @@
     }
     if (stopFlag) return;
     if (result === 'deleted') queue.deleted++;
-    else queue.failed++;
+    else {
+      queue.failed++;
+      const reason = result === 'no-post' ? 'không thấy nút menu của bài'
+        : result === 'menu-not-open' ? 'click mãi menu không mở'
+        : result.startsWith('no-delete-item')
+          ? 'menu không có nút xóa' + (result.slice(15) ? ' (menu có: ' + result.slice(15) + ')' : '')
+          : 'không thấy hộp xác nhận xóa';
+      setStatus('Bài ' + (queue.idx + 1) + '/' + queue.items.length + ': ' + reason +
+        ', bỏ qua chuyển bài tiếp theo…');
+    }
     queue.idx++;
     await queueSet(queue);
     const pause = settings.pauseMin + Math.random() * Math.max(0, settings.pauseMax - settings.pauseMin);
