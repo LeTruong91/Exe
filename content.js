@@ -237,8 +237,10 @@
   }
 
   function findPosts() {
-    const buttons = [...document.querySelectorAll(
-      'div[role="button"][aria-haspopup="menu"], button[aria-haspopup="menu"]')];
+    // Nút More options trên mobile không có aria-haspopup, phải tìm theo aria-label.
+    const buttons = [...document.querySelectorAll(settings.mobileMode
+      ? 'div[role="button"][aria-label^="More options for"]'
+      : 'div[role="button"][aria-haspopup="menu"], button[aria-haspopup="menu"]')];
     const posts = [];
     const seen = new Set();
     for (const btn of buttons) {
