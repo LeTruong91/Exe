@@ -23,7 +23,7 @@
 
   const DEFAULTS = {
     pauseMin: 3, pauseMax: 8, limit: 0,
-    autoRestart: false, restartMinutes: 30, side: 'right', deleteYear: 0, apiMode: true
+    autoRestart: false, restartMinutes: 30, side: 'right', deleteYear: 0, apiMode: true, mobileMode: false
   };
 
   let settings = { ...DEFAULTS };
@@ -141,6 +141,10 @@
     apiMode.type = 'checkbox'; apiMode.checked = settings.apiMode !== false;
     row('Chế độ API (nhẹ)<span style="' + noteCss + '">quét bài bằng API, không cuộn trang · tắt = cuộn như cũ</span>', apiMode);
 
+    const mobileMode = el('input', 'width:17px;height:17px;cursor:pointer;accent-color:#1877f2;flex:none');
+    mobileMode.type = 'checkbox'; mobileMode.checked = !!settings.mobileMode;
+    row('Mobile<span style="' + noteCss + '">giao diện m.facebook.com · nút More options → Delete Post → Submit</span>', mobileMode);
+
     const row5 = el('div', 'display:flex;gap:8px;margin:12px 0 0');
     const sideBtn = el('button',
       'flex:1;padding:8px 4px;border:1px solid #e4e6eb;border-radius:8px;background:#f0f2f5;cursor:pointer;font-size:13px;color:#1c1e21',
@@ -187,7 +191,7 @@
       'Mở nhóm → mục Thảo luận, rồi bấm nút đỏ. Bài không đúng điều kiện năm sẽ được bỏ qua.');
     panel.appendChild(statusEl);
 
-    panel._fields = { pauseMin, pauseMax, limit, autoRestart, restartMinutes, deleteYear, apiMode };
+    panel._fields = { pauseMin, pauseMax, limit, autoRestart, restartMinutes, deleteYear, apiMode, mobileMode };
     document.body.appendChild(panel);
   }
 
@@ -201,6 +205,7 @@
     settings.restartMinutes = Math.max(1, parseFloat(f.restartMinutes.value) || 30);
     settings.deleteYear = Math.max(0, parseInt(f.deleteYear.value, 10) || 0);
     settings.apiMode = !!f.apiMode.checked;
+    settings.mobileMode = !!f.mobileMode.checked;
     saveSettings();
   }
 
@@ -239,8 +244,10 @@
     for (const btn of buttons) {
       const label = norm(btn.getAttribute('aria-label'));
       if (!label || label.includes('bình luận') || label.includes('comment')) continue;
-      const isPostMenu = (label.includes('bài viết') || label.includes('post')) &&
-        MENU_HINTS.some((hint) => label.includes(hint));
+      const isPostMenu = settings.mobileMode
+        ? label.startsWith('more options for')
+        : (label.includes('bài viết') || label.includes('post')) &&
+          MENU_HINTS.some((hint) => label.includes(hint));
       if (!isPostMenu || !visible(btn)) continue;
       const container = containerOf(btn);
       if (!container || seen.has(container) || container.dataset.xbnDone) continue;
@@ -422,6 +429,22 @@
       await sleep(400);
     }
 
+    if (settings.mobileMode) {
+      realClick(btn);
+      const delBtn = await waitFor(() => [...document.querySelectorAll(
+        'div[role="button"][aria-label="Delete Post"], div[role="button"][aria-label="Xóa bài viết"], div[role="button"][aria-label="Xoá bài viết"]')]
+        .find(visible), 15000);
+      if (!delBtn) return 'no-delete-item:không thấy nút Delete Post sau 15 giây';
+      realClick(delBtn);
+      const submitBtn = await waitFor(() => [...document.querySelectorAll(
+        'div[role="button"][aria-label="Submit"], div[role="button"][aria-label="Gửi"], div[role="button"][aria-label="Xác nhận"]')]
+        .find(visible), 15000);
+      if (!submitBtn) return 'no-confirm:không thấy nút Submit sau 15 giây';
+      realClick(submitBtn);
+      await sleep(800);
+      return 'deleted';
+    }
+
     const attempts = [
       () => realClick(btn),
       () => {
@@ -572,7 +595,8 @@
     });
   }
   function postUrl(group, postId) {
-    return 'https://web.facebook.com/groups/' + group + '/posts/' + postId + '/';
+    const host = settings.mobileMode ? 'm.facebook.com' : 'web.facebook.com';
+    return 'https://' + host + '/groups/' + group + '/posts/' + postId + '/';
   }
 
 
