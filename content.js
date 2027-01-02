@@ -437,7 +437,9 @@
     let item = null;
     for (let i = 0; i < attempts.length && !item; i++) {
       attempts[i]();
-      item = await waitFor(findDeleteItem, 2500);
+      // Menu Facebook tải chậm: chờ tới 10 giây cho mục xóa hiện ra.
+      // Trong lúc chờ không click lại, click nữa sẽ đóng menu đang tải.
+      item = await waitFor(findDeleteItem, 10000);
       if (!item && menuOpen()) {
         // Menu đã mở nhưng không có nút xóa: dừng ngay, báo rõ menu có gì.
         const labels = menuLabels();
@@ -787,25 +789,41 @@
     const item = queue.items[queue.idx];
     setStatus('Đang xóa bài ' + (queue.idx + 1) + '/' + queue.items.length +
       ' (năm ' + item.year + ')… Đã xóa ' + queue.deleted + ' bài.');
-    // Bài viết mở trong hộp thoại nổi trên trang nhóm: ưu tiên nút menu
-    // nằm trong hộp thoại, không lấy nút của bài phía sau.
+    // Chỉ xóa khi xác định đúng bài trong hàng đợi:
+    // 1) nút menu nằm trong hộp thoại bài viết, hoặc
+    // 2) khối bài viết chứa link có đúng id bài đang chờ.
+    // Không lấy bài đầu tiên ở trang nhóm phía sau hộp thoại — hộp thoại
+    // chưa kịp hiện thì chờ đủ 8 giây, vẫn không xác định được thì bỏ qua.
+    // Chỉ khi trang chỉ có đúng 1 bài (trang bài viết đứng riêng) mới lấy bài đó.
+    const currentId = String(item.postId);
+    let lastPosts = [];
     const post = await waitFor(() => {
       const posts = findPosts();
-      return posts.find((x) => x.btn.closest('[role="dialog"]')) || posts[0];
-    }, 8000);
+      lastPosts = posts;
+      return posts.find((x) => x.btn.closest('[role="dialog"]')) ||
+        posts.find((x) => [...x.container.querySelectorAll('a[href]')]
+          .some((a) => (a.getAttribute('href') || '').includes(currentId))) ||
+        null;
+    }, 8000) || (lastPosts.length === 1 ? lastPosts[0] : null);
     let result = 'no-post';
     if (post) {
       setStatus('Đã thấy nút menu của bài ' + (queue.idx + 1) + '/' + queue.items.length +
         ', đang click xóa…');
-      result = await deleteOne(post);
+      try {
+        result = await deleteOne(post);
+      } catch (e) {
+        // Lỗi bất ngờ cũng phải chuyển bài tiếp theo, không đứng mãi ở bài này.
+        result = 'error:' + ((e && e.message) || e);
+      }
     } else {
-      setStatus('Không thấy nút menu của bài này, bỏ qua chuyển bài tiếp theo…');
+      setStatus('Không xác định được đúng bài này, bỏ qua chuyển bài tiếp theo…');
     }
     if (stopFlag) return;
     if (result === 'deleted') queue.deleted++;
     else {
       queue.failed++;
-      const reason = result === 'no-post' ? 'không thấy nút menu của bài'
+      const reason = result === 'no-post' ? 'không xác định được đúng bài trong hàng đợi'
+        : result.startsWith('error:') ? 'lỗi khi xóa (' + result.slice(6) + ')'
         : result === 'menu-not-open' ? 'click mãi menu không mở'
         : result.startsWith('no-delete-item')
           ? 'menu không có nút xóa' + (result.slice(15) ? ' (menu có: ' + result.slice(15) + ')' : '')
