@@ -859,6 +859,7 @@
         ', bỏ qua chuyển bài tiếp theo…');
     }
     queue.idx++;
+    queue.tries = 0;
     await queueSet(queue);
     const pause = settings.pauseMin + Math.random() * Math.max(0, settings.pauseMax - settings.pauseMin);
     if (pause > 0) await sleep(pause * 1000);
@@ -914,10 +915,30 @@
       // không quét lại từ đầu.
       if (groupIdOf(location.pathname) === String(queue.group) &&
           !/\/posts\/|\/permalink\//.test(location.pathname)) {
+        // Bài không còn tồn tại thì Facebook đá về trang nhóm. Đếm số lần
+        // bị đá về: quá 2 lần với cùng một bài thì bỏ qua, chuyển bài khác,
+        // không lặp lại link đó mãi.
+        queue.tries = (queue.tries || 0) + 1;
+        let skippedMsg = '';
+        if (queue.tries > 2) {
+          queue.idx++;
+          queue.failed = (queue.failed || 0) + 1;
+          queue.tries = 0;
+          skippedMsg = 'Bài trước không còn tồn tại, đã bỏ qua. ';
+          if (queue.idx >= queue.items.length) {
+            await queueSet(null);
+            buildPanel();
+            setStatus(skippedMsg + 'Hàng đợi đã hết. Đã xóa ' + (queue.deleted || 0) +
+              ' bài, không xóa được ' + (queue.failed || 0) + ' bài.');
+            return;
+          }
+        }
+        await queueSet(queue);
         buildPanel();
-        setStatus('Còn ' + (queue.items.length - queue.idx) +
+        setStatus(skippedMsg + 'Còn ' + (queue.items.length - queue.idx) +
           ' bài trong hàng đợi xóa, chuyển tới bài tiếp theo…');
-        setTimeout(() => { location.href = postUrl(queue.group, currentId); }, 1200);
+        const nextId = String(queue.items[queue.idx].postId);
+        setTimeout(() => { location.href = postUrl(queue.group, nextId); }, 1200);
         return;
       }
     }
