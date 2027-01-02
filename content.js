@@ -356,7 +356,7 @@
     while (Date.now() - start < timeoutMs) {
       const v = fn();
       if (v) return v;
-      await sleep(200);
+      await sleep(100);
     }
     return null;
   }
@@ -424,7 +424,7 @@
     // Cuộn đúng nút menu vào giữa màn hình (trang bài viết hay tự cuộn
     // xuống phần bình luận, nút menu nằm phía trên ngoài màn hình).
     btn.scrollIntoView({ block: 'center' });
-    await sleep(600);
+    await sleep(settings.mobileMode ? 250 : 600);
     const r = btn.getBoundingClientRect();
     if (r.top < 0 || r.bottom > window.innerHeight) {
       window.scrollBy(0, r.top - window.innerHeight / 2);
@@ -826,6 +826,7 @@
     const post = await waitFor(() => {
       const posts = findPosts();
       lastPosts = posts;
+      if (settings.mobileMode) return posts[0] || null;
       return posts.find((x) => x.btn.closest('[role="dialog"]')) ||
         posts.find((x) => [...x.container.querySelectorAll('a[href]')]
           .some((a) => (a.getAttribute('href') || '').includes(currentId))) ||
